@@ -1,0 +1,273 @@
+﻿/**
+ * @vitest-environment jsdom
+ */
+import { afterAll, afterEach, beforeAll, expect, test, vi } from "vitest";
+import { act, cleanup, render } from "@testing-library/react";
+import { useContext } from "react";
+import { createRequire } from "node:module";
+import { resolve } from "node:path";
+import { randomUUID } from "node:crypto";
+
+import { CleaningProvider } from "../src/context/CleaningProvider";
+import { CleaningContext } from "../src/context/CleaningContext";
+import { MemberContext } from "../src/context/MemberContext";
+import type { Cleaning } from "../src/types/cleaning";
+
+const projectId = "demo-mila-cleaning-tracker";
+const businessPath = "businesses/mila-cleaning-tracker";
+const adminId = "payment-integration-admin";
+
+vi.mock("../src/firebase", async () => {
+  const { initializeApp } = await import("firebase/app");
+  const { getFirestore, connectFirestoreEmulator } =
+    await import("firebase/firestore");
+
+  const app = initializeApp(
+    { projectId: "demo-mila-cleaning-tracker", apiKey: "demo-key" },
+    "payment-integration-client",
+  );
+
+  const db = getFirestore(app);
+
+  connectFirestoreEmulator(db, "127.0.0.1", 8080, {
+    mockUserToken: {
+      sub: "payment-integration-admin",
+      user_id: "payment-integration-admin",
+    },
+  });
+
+  return { auth: {}, db };
+});
+
+vi.mock("react-firebase-hooks/auth", () => ({
+  useAuthState: () => [{ uid: "payment-integration-admin" }, false],
+}));
+
+const requireFromFunctions = createRequire(
+  resolve(process.cwd(), "../functions/package.json"),
+);
+
+const { initializeApp, deleteApp } =
+  requireFromFunctions("firebase-admin/app");
+const { getFirestore } =
+  requireFromFunctions("firebase-admin/firestore");
+
+let adminApp: ReturnType<typeof initializeApp>;
+let adminDb: ReturnType<typeof getFirestore>;
+
+const createdPaths = new Set<string>();
+
+function makeCleaning(
+  clientId: string,
+  date: string,
+  assignedHelpers: string[],
+  status: Cleaning["status"] = "Scheduled",
+): Cleaning {
+  return {
+    firestoreId: `${clientId}-${date}`,
+    clientId,
+    clientName: "Integration Test Client",
+    clientPhone: "",
+    clientAddress: "",
+    clientGateCode: "",
+    clientNotes: "",
+    date,
+    startTime: "09:00",
+    estimatedHours: 3,
+    assignedHelpers,
+    status,
+    notes: "",
+  };
+}
+
+async function seed(
+  billingType: "Per Cleaning" | "Fixed Monthly",
+  cleanings: (clientId: string) => Cleaning[],
+) {
+  const clientId = `payment-test-${randomUUID()}`;
+  const visits = cleanings(clientId);
+  const batch = adminDb.batch();
+
+  const clientRef = adminDb.doc(`${businessPath}/clients/${clientId}`);
+
+  batch.set(clientRef, {
+    name: "Integration Test Client",
+    billingType,
+    pricePerCleaning: 200,
+    monthlyRate: billingType === "Fixed Monthly" ? 800 : 0,
+  });
+
+  createdPaths.add(clientRef.path);
+
+  for (const visit of visits) {
+    const ref = adminDb.doc(
+      `${businessPath}/cleanings/${visit.firestoreId}`,
+    );
+    const { firestoreId: _id, ...data } = visit;
+    void _id;
+    batch.set(ref, data);
+    createdPaths.add(ref.path);
+  }
+
+  await batch.commit();
+
+  return { clientId, visits };
+}
+
+async function completeCleaning(cleaning: Cleaning) {
+  let updateCleaning:
+    | ((value: Cleaning) => Promise<void>)
+    | undefined;
+
+  function CaptureContext() {
+    const context = useContext(CleaningContext);
+    updateCleaning = context?.updateCleaning;
+    return null;
+  }
+
+  const view = render(
+    <MemberContext.Provider
+      value={{ role: "admin", loadingRole: false, helpers: [] }}
+    >
+      <CleaningProvider>
+        <CaptureContext />
+      </CleaningProvider>
+    </MemberContext.Provider>,
+  );
+
+  try {
+    if (!updateCleaning) {
+      throw new Error("CleaningProvider did not expose updateCleaning.");
+    }
+
+    await act(async () => {
+      await updateCleaning!({ ...cleaning, status: "Completed" });
+    });
+  } finally {
+    view.unmount();
+  }
+}
+
+beforeAll(async () => {
+  // Fail safely if the dedicated local emulator is not running.
+  const response = await fetch("http://127.0.0.1:4400/emulators");
+  expect(response.ok).toBe(true);
+
+  const services = await response.json();
+  expect(services.firestore?.port).toBe(8080);
+
+  process.env.FIRESTORE_EMULATOR_HOST = "127.0.0.1:8080";
+  process.env.GCLOUD_PROJECT = projectId;
+  process.env.GOOGLE_CLOUD_PROJECT = projectId;
+
+  adminApp = initializeApp({ projectId }, `payment-tests-${randomUUID()}`);
+  adminDb = getFirestore(adminApp);
+
+  const existingClients = await adminDb
+    .collection(`${businessPath}/clients`)
+    .limit(1)
+    .get();
+
+  expect(
+    existingClients.empty,
+    "Use a fresh emulator database for these tests.",
+  ).toBe(true);
+
+  const adminRef = adminDb.doc(`${businessPath}/members/${adminId}`);
+  const helperA = adminDb.doc(`${businessPath}/members/helper-a`);
+  const helperB = adminDb.doc(`${businessPath}/members/helper-b`);
+
+  createdPaths.add(adminRef.path);
+  createdPaths.add(helperA.path);
+  createdPaths.add(helperB.path);
+
+  const batch = adminDb.batch();
+  batch.set(adminRef, { role: "admin" });
+  batch.set(helperA, { role: "helper", payoutPercentage: 35 });
+  batch.set(helperB, { role: "helper", payoutPercentage: 20 });
+  await batch.commit();
+});
+
+afterEach(() => cleanup());
+
+afterAll(async () => {
+  if (!adminDb) return;
+
+  const batch = adminDb.batch();
+
+  for (const path of createdPaths) {
+    batch.delete(adminDb.doc(path));
+  }
+
+  try {
+    await batch.commit();
+  } finally {
+    await adminDb.terminate();
+    await deleteApp(adminApp);
+  }
+});
+
+test("per-cleaning payment saves the helper's 35% rate", async () => {
+  const { clientId, visits } = await seed(
+    "Per Cleaning",
+    (id) => [makeCleaning(id, "2026-11-12", ["helper-a"])],
+  );
+
+  const paymentRef = adminDb.doc(
+    `${businessPath}/payments/${visits[0].firestoreId}`,
+  );
+  createdPaths.add(paymentRef.path);
+
+  await completeCleaning(visits[0]);
+
+  const payment = (await paymentRef.get()).data();
+
+  expect(payment).toBeDefined();
+  expect(payment?.amountCharged).toBe(200);
+  expect(payment?.helperPayout).toBe(70);
+  expect(payment?.clientId).toBe(clientId);
+  expect(payment?.paid).toBe(false);
+
+  expect(
+    (await adminDb.doc(
+      `${businessPath}/cleanings/${visits[0].firestoreId}`,
+    ).get()).data()?.status,
+  ).toBe("Completed");
+
+  // Completing again must not create a duplicate payment.
+  await completeCleaning(visits[0]);
+
+  const payments = await adminDb
+    .collection(`${businessPath}/payments`)
+    .where("clientId", "==", clientId)
+    .get();
+
+  expect(payments.size).toBe(1);
+  expect((await paymentRef.get()).data()?.helperPayout).toBe(70);
+});
+
+test("monthly payment includes both helpers at their own rates", async () => {
+  const { clientId, visits } = await seed(
+    "Fixed Monthly",
+    (id) => [
+      makeCleaning(id, "2026-11-10", ["helper-b"], "Completed"),
+      makeCleaning(id, "2026-11-24", ["helper-a"]),
+    ],
+  );
+
+  const paymentRef = adminDb.doc(
+    `${businessPath}/payments/monthly_${clientId}_2026-11`,
+  );
+  createdPaths.add(paymentRef.path);
+
+  await completeCleaning(visits[1]);
+
+  const payment = (await paymentRef.get()).data();
+
+  expect(payment).toBeDefined();
+  expect(payment?.amountCharged).toBe(800);
+  expect(payment?.helperPayout).toBe(110);
+  expect(payment?.actualHours).toBe(6);
+  expect(payment?.paid).toBe(false);
+});
+
