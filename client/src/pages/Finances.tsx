@@ -1,4 +1,4 @@
-import { useContext, useState } from "react";
+﻿import { useContext, useState } from "react";
 import { Link } from "react-router-dom";
 import {
   AlertCircle,
@@ -78,7 +78,7 @@ const getPaymentDateLabel = (payment: Payment) => {
   ) {
     return `Biweekly period ${formatDate(
       payment.periodStart
-    )} – ${formatDate(payment.periodEnd)}`;
+    )} â€“ ${formatDate(payment.periodEnd)}`;
   }
 
   if (payment.cleaningDate) {
@@ -529,7 +529,7 @@ function Finances() {
 
           {remainingScheduledCleanings.length > 0 && (
             <p className="mt-4 border-t border-[var(--border-soft)] pt-4 text-xs text-[var(--muted)]">
-              Future cleanings with a helper use an estimated 50/50 split.
+              Future helper payouts use configured percentages, with 50% as the default.
             </p>
           )}
         </div>
