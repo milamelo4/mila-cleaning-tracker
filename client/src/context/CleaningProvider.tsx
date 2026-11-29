@@ -1,4 +1,4 @@
-import { useContext, useEffect, useState, type ReactNode } from "react";
+﻿import { useContext, useEffect, useState, type ReactNode } from "react";
 
 import {
   collection,
@@ -10,6 +10,7 @@ import {
   query,
   updateDoc,
   where,
+  serverTimestamp,
   writeBatch,
 } from "firebase/firestore";
 
@@ -17,7 +18,12 @@ import { useAuthState } from "react-firebase-hooks/auth";
 
 import { auth, db } from "../firebase";
 import type { Cleaning } from "../types/cleaning";
-import { getDefaultHelperPayout } from "../utils/paymentCalculations";
+import { calculateCleaningHelperPayout } from "../utils/paymentCalculations";
+import { loadHelperRates } from "../services/helperPayRates";
+import {
+  assertNoPaidLegacyPayments,
+  getMonthlyInvoiceUpdate,
+} from "../utils/monthlyInvoicePolicy";
 import { CleaningContext } from "./CleaningContext";
 import { MemberContext } from "./MemberContext";
 
@@ -290,9 +296,13 @@ export function CleaningProvider({ children }: CleaningProviderProps) {
         throw new Error("Client price per cleaning is missing or invalid.");
       }
 
-      const hasHelper = cleaning.assignedHelpers.length > 0;
+      const helperRates = await loadHelperRates(cleaning.assignedHelpers);
 
-      const helperPayout = getDefaultHelperPayout(pricePerCleaning, hasHelper);
+      const helperPayout = calculateCleaningHelperPayout(
+        pricePerCleaning,
+        cleaning.assignedHelpers,
+        helperRates,
+      );
 
       const paymentDoc = doc(paymentsCollection, cleaning.firestoreId);
 
@@ -330,7 +340,7 @@ export function CleaningProvider({ children }: CleaningProviderProps) {
     }
 
     // =====================================================
-    // BIWEEKLY — EVERY 14 DAYS
+    // BIWEEKLY â€” EVERY 14 DAYS
     // =====================================================
 
     if (billingType === "Biweekly") {
@@ -341,7 +351,7 @@ export function CleaningProvider({ children }: CleaningProviderProps) {
     }
 
     // =====================================================
-    // FIXED MONTHLY — LEGACY SUPPORT
+    // FIXED MONTHLY â€” LEGACY SUPPORT
     // =====================================================
 
     const monthlyRate =
@@ -386,6 +396,14 @@ export function CleaningProvider({ children }: CleaningProviderProps) {
       return total + hours;
     }, 0);
 
+    const helperRates = await loadHelperRates(
+      monthlyCleanings.flatMap((monthlyCleaning) =>
+        Array.isArray(monthlyCleaning.assignedHelpers)
+          ? monthlyCleaning.assignedHelpers
+          : [],
+      ),
+    );
+
     const helperPayout = monthlyCleanings.reduce((total, monthlyCleaning) => {
       const helpers = Array.isArray(monthlyCleaning.assignedHelpers)
         ? monthlyCleaning.assignedHelpers
@@ -403,14 +421,10 @@ export function CleaningProvider({ children }: CleaningProviderProps) {
         );
       }
 
-      return total + getDefaultHelperPayout(pricePerCleaning, true);
+      return total + calculateCleaningHelperPayout(pricePerCleaning, helpers, helperRates);
     }, 0);
 
-    if (helperPayout > monthlyRate) {
-      throw new Error(
-        "Monthly helper payout cannot be greater than the monthly client rate.",
-      );
-    }
+    const helperPayoutExceedsMonthlyRate = helperPayout > monthlyRate;
 
     const monthlyPaymentId = `monthly_${cleaning.clientId}_${billingPeriod}`;
 
@@ -438,18 +452,66 @@ export function CleaningProvider({ children }: CleaningProviderProps) {
       },
     );
 
+    const existingMonthlyPayment = monthlyPaymentSnapshot.data();
+    const paidMonthlyPayoutConflict =
+      existingMonthlyPayment?.paid === true &&
+      typeof existingMonthlyPayment.amountCharged === "number" &&
+      helperPayout > existingMonthlyPayment.amountCharged;
+
+    const hasPaidLegacyPayment = oldPaymentsThisMonth.some(
+      (paymentDocument) => paymentDocument.data().paid === true,
+    );
+
+    if (
+      hasPaidLegacyPayment ||
+      helperPayoutExceedsMonthlyRate ||
+      paidMonthlyPayoutConflict
+    ) {
+      const reviewDoc = doc(
+        db,
+        "businesses",
+        "mila-cleaning-tracker",
+        "billingReviews",
+        `monthly_${cleaning.clientId}_${billingPeriod}`,
+      );
+
+      const reviewBatch = writeBatch(db);
+      reviewBatch.update(cleaningDoc, cleaningData);
+      reviewBatch.set(reviewDoc, {
+        clientId: cleaning.clientId,
+        clientName,
+        billingMonth: billingPeriod,
+        status: "Open",
+        reason: hasPaidLegacyPayment
+          ? "LEGACY_MONTHLY_CONFLICT"
+          : "MONTHLY_PAYOUT_EXCEEDS_CHARGE",
+        updatedAt: serverTimestamp(),
+      });
+
+      await reviewBatch.commit();
+      return;
+    }
+    // Never automatically delete a payment that was already paid.
+    assertNoPaidLegacyPayments(
+      oldPaymentsThisMonth.map((paymentDocument) => ({
+        paid: paymentDocument.data().paid,
+      })),
+    );
+
     const batch = writeBatch(db);
 
     batch.update(cleaningDoc, cleaningData);
 
     if (monthlyPaymentSnapshot.exists()) {
-      batch.update(monthlyPaymentDoc, {
-        amountCharged: monthlyRate,
-
-        actualHours,
-
-        helperPayout,
-      });
+      batch.update(
+        monthlyPaymentDoc,
+        getMonthlyInvoiceUpdate(
+          monthlyPaymentSnapshot.data(),
+          monthlyRate,
+          actualHours,
+          helperPayout,
+        ),
+      );
 
       oldPaymentsThisMonth.forEach((paymentDocument) => {
         batch.delete(paymentDocument.ref);
@@ -538,3 +600,4 @@ export function CleaningProvider({ children }: CleaningProviderProps) {
     </CleaningContext.Provider>
   );
 }
+

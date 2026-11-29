@@ -505,6 +505,139 @@ service cloud.firestore {
           && !isBackendInvoice(resource.data);
       }
 
+      match /billingReviews/{reviewId} {
+        function validReview(data) {
+          return data.keys().hasAll([
+              "clientId", "clientName", "billingMonth",
+              "status", "reason", "updatedAt"
+            ])
+            && data.keys().hasOnly([
+              "clientId", "clientName", "billingMonth",
+              "status", "reason", "updatedAt",
+              "resolvedBy", "resolvedAt", "resolutionEventId"
+            ])
+            && data.clientId is string
+            && data.clientId.size() > 0
+            && data.clientName is string
+            && data.clientName.size() > 0
+            && data.clientName.size() <= 100
+            && data.billingMonth is string
+            && data.billingMonth.matches(
+              "^[0-9]{4}-[0-9]{2}$"
+            )
+            && data.status in ["Open", "Resolved"]
+            && data.reason in [
+              "LEGACY_MONTHLY_CONFLICT",
+              "PAID_MONTHLY_PAYOUT_EXCEEDS_CHARGE",
+              "MONTHLY_PAYOUT_EXCEEDS_CHARGE"
+            ]
+            && data.updatedAt is timestamp
+            && (
+              (
+                data.status == "Open"
+                && !data.keys().hasAny(["resolvedBy", "resolvedAt"])
+              )
+              ||
+              (
+                data.status == "Resolved"
+                && data.keys().hasAll(["resolvedBy", "resolvedAt"])
+                && data.resolvedBy is string
+                && data.resolvedBy.size() > 0
+                && data.resolvedAt is timestamp
+                && data.resolutionEventId is string
+                && data.resolutionEventId.size() > 0
+              )
+            );
+        }
+
+        allow read: if isAdmin();
+
+        allow create: if isAdmin()
+          && validReview(request.resource.data)
+          && request.resource.data.status == "Open"
+          && reviewId == (
+            "monthly_" + request.resource.data.clientId
+            + "_" + request.resource.data.billingMonth
+          );
+
+        allow update: if isAdmin()
+          && validReview(request.resource.data)
+          && request.resource.data.clientId == resource.data.clientId
+          && request.resource.data.billingMonth == resource.data.billingMonth
+          && reviewId == (
+            "monthly_" + request.resource.data.clientId
+            + "_" + request.resource.data.billingMonth
+          )
+          && (
+            request.resource.data.status == "Open"
+            || (
+              resource.data.status == "Open"
+              && request.resource.data.status == "Resolved"
+              && request.resource.data.resolvedBy == request.auth.uid
+              && request.resource.data.clientName == resource.data.clientName
+              && request.resource.data.reason == resource.data.reason
+              && request.resource.data.updatedAt == resource.data.updatedAt
+              && request.resource.data.resolvedAt == request.time
+              && getAfter(
+                /databases/$(database)/documents/businesses/$(businessId)/billingReviews/$(reviewId)/events/$(request.resource.data.resolutionEventId)
+              ).data.action == "Resolved"
+              && getAfter(
+                /databases/$(database)/documents/businesses/$(businessId)/billingReviews/$(reviewId)/events/$(request.resource.data.resolutionEventId)
+              ).data.reviewedBy == request.auth.uid
+              && getAfter(
+                /databases/$(database)/documents/businesses/$(businessId)/billingReviews/$(reviewId)/events/$(request.resource.data.resolutionEventId)
+              ).data.reviewedAt == request.time
+              && getAfter(
+                /databases/$(database)/documents/businesses/$(businessId)/billingReviews/$(reviewId)/events/$(request.resource.data.resolutionEventId)
+              ).data.reason == resource.data.reason
+            )
+          );
+
+        // Keep resolved reviews as an audit trail.
+        allow delete: if false;
+
+        // Resolution history is immutable.
+        match /events/{eventId} {
+          allow read: if isAdmin();
+
+          allow create: if isAdmin()
+            && request.resource.data.keys().hasAll([
+              "action", "reviewedBy", "reviewedAt", "reason"
+            ])
+            && request.resource.data.keys().hasOnly([
+              "action", "reviewedBy", "reviewedAt", "reason"
+            ])
+            && request.resource.data.action == "Resolved"
+            && request.resource.data.reviewedBy == request.auth.uid
+            && request.resource.data.reviewedAt == request.time
+            && request.resource.data.reason in [
+              "LEGACY_MONTHLY_CONFLICT",
+              "PAID_MONTHLY_PAYOUT_EXCEEDS_CHARGE",
+              "MONTHLY_PAYOUT_EXCEEDS_CHARGE"
+            ]
+            && get(
+              /databases/$(database)/documents/businesses/$(businessId)/billingReviews/$(reviewId)
+            ).data.status == "Open"
+            && getAfter(
+              /databases/$(database)/documents/businesses/$(businessId)/billingReviews/$(reviewId)
+            ).data.status == "Resolved"
+            && getAfter(
+              /databases/$(database)/documents/businesses/$(businessId)/billingReviews/$(reviewId)
+            ).data.resolutionEventId == eventId
+            && getAfter(
+              /databases/$(database)/documents/businesses/$(businessId)/billingReviews/$(reviewId)
+            ).data.resolvedBy == request.auth.uid
+            && getAfter(
+              /databases/$(database)/documents/businesses/$(businessId)/billingReviews/$(reviewId)
+            ).data.resolvedAt == request.time
+            && getAfter(
+              /databases/$(database)/documents/businesses/$(businessId)/billingReviews/$(reviewId)
+            ).data.reason == request.resource.data.reason;
+
+          allow update, delete: if false;
+        }
+      }
+
       match /savedAssistantAnswers/{answerId} {
 
         function validSavedAnswer(data) {

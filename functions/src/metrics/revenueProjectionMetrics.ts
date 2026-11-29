@@ -193,6 +193,20 @@ export function calculateRevenueProjectionMetrics(
       continue;
     }
 
+    // Attribute helper costs to the same reporting month as revenue.
+    let helperCostMonth: string | null = cleaningMonth;
+
+    if (client.billingType === "Biweekly") {
+      try {
+        helperCostMonth = getBiweeklyPeriod(
+          cleaning.date,
+          client.biweeklyAnchorDate
+        ).periodEnd.slice(0, 7);
+      } catch {
+        helperCostMonth = null;
+      }
+    }
+
     // Helper costs are calculated per cleaning,
     // not per monthly or biweekly invoice.
     const assignedHelperIds = [
@@ -239,11 +253,19 @@ export function calculateRevenueProjectionMetrics(
           );
         }
 
-        addToMonth(
-          remainingScheduledHelperPayoutsByMonth,
-          cleaningMonth,
-          Math.round(helperTotal * 100) / 100
-        );
+        if (helperCostMonth === null) {
+          addToMonth(
+            unpricedHelperCleaningsByMonth,
+            cleaningMonth,
+            1
+          );
+        } else {
+          addToMonth(
+            remainingScheduledHelperPayoutsByMonth,
+            helperCostMonth,
+            Math.round(helperTotal * 100) / 100
+          );
+        }
       }
     }
 

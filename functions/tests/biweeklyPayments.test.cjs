@@ -1,4 +1,4 @@
-const {test} = require("node:test");
+﻿const {test} = require("node:test");
 const assert = require("node:assert/strict");
 const {planMissingBiweeklyPayments: plan} = require("../lib/billing/biweeklyPayments.js");
 
@@ -60,7 +60,7 @@ test("old per-cleaning or monthly invoices are not silently replaced", () => {
 test("helper payout respects custom percentage and does not double-count IDs", () => {
   const visits = cleanings.map((cleaning) => ({id: cleaning.id, data: {...cleaning.data}}));
   visits[0].data.assignedHelpers = ["helper-a", "helper-a", "helper-b"];
-  const [invoice] = run("2026-11-28", visits, [paid], new Map([["helper-a", 35]]));
+  const [invoice] = run("2026-11-28", visits, [paid], new Map([["helper-a", 35], ["helper-b", 50]]));
   assert.equal(invoice.data.helperPayout, 106.25);
 });
 
@@ -73,4 +73,30 @@ test("incomplete and invalid data fails closed rather than creating a bill", () 
   const invalid = [{id: "bad", data: {...cleanings[0].data, estimatedHours: -1}}];
   assert.throws(() => run("2026-11-28", invalid));
   assert.deepEqual(run("2026-11-28", cleanings, [{id: "unknown", data: {}}]), []);
+});
+
+test("unknown assigned helper prevents an incorrect invoice", () => {
+  const visits = cleanings.map((cleaning) => ({
+    id: cleaning.id,
+    data: {...cleaning.data},
+  }));
+  visits[0].data.assignedHelpers = ["missing-helper"];
+
+  assert.throws(
+    () => run("2026-11-28", visits, [paid], new Map()),
+    /Missing payout rate for helper/
+  );
+});
+
+test("invalid helper percentages cannot create an invoice", () => {
+  const visits = cleanings.map((cleaning) => ({
+    id: cleaning.id,
+    data: {...cleaning.data},
+  }));
+  visits[0].data.assignedHelpers = ["helper-a"];
+
+  assert.throws(
+    () => run("2026-11-28", visits, [paid], new Map([["helper-a", 150]])),
+    /Invalid helper payout values/
+  );
 });

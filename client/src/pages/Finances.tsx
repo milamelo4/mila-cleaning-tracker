@@ -1,4 +1,4 @@
-import { useContext, useState } from "react";
+﻿import { useContext, useState } from "react";
 import { Link } from "react-router-dom";
 import {
   AlertCircle,
@@ -21,6 +21,7 @@ import { calculateNetEarnings } from "../utils/paymentCalculations";
 import { calculateFinanceProjection } from "../utils/financeProjections";
 
 import HelperPaySettings from "../components/HelperPaySettings";
+import BillingReviewAlerts from "../components/BillingReviewAlerts";
 
 type Period =
   | "this-month"
@@ -78,7 +79,7 @@ const getPaymentDateLabel = (payment: Payment) => {
   ) {
     return `Biweekly period ${formatDate(
       payment.periodStart
-    )} – ${formatDate(payment.periodEnd)}`;
+    )} â€“ ${formatDate(payment.periodEnd)}`;
   }
 
   if (payment.cleaningDate) {
@@ -350,6 +351,7 @@ function Finances() {
           Track your income, hours, and business performance.
         </p>
       </div>
+      <BillingReviewAlerts />
       <HelperPaySettings />
       {/* Filters */}
       <section className="rounded-2xl border border-[var(--border-soft)] bg-white p-4 shadow-sm">
@@ -529,7 +531,7 @@ function Finances() {
 
           {remainingScheduledCleanings.length > 0 && (
             <p className="mt-4 border-t border-[var(--border-soft)] pt-4 text-xs text-[var(--muted)]">
-              Future cleanings with a helper use an estimated 50/50 split.
+              Future helper payouts use configured percentages, with 50% as the default.
             </p>
           )}
         </div>

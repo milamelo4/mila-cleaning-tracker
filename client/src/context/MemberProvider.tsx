@@ -1,18 +1,12 @@
-import {
-  useEffect,
-  useState,
-  type ReactNode,
-} from "react";
-
+﻿import { useEffect, useState, type ReactNode } from "react";
 import {
   collection,
   doc,
   getDoc,
-  getDocs,
+  onSnapshot,
   query,
   where,
 } from "firebase/firestore";
-
 import { useAuthState } from "react-firebase-hooks/auth";
 
 import { auth, db } from "../firebase";
@@ -36,125 +30,120 @@ const membersCollection = collection(
   db,
   "businesses",
   "mila-cleaning-tracker",
-  "members"
+  "members",
 );
 
 const isMemberRole = (
-  value: unknown
+  value: unknown,
 ): value is MemberRole =>
   value === "admin" || value === "helper";
 
 export function MemberProvider({
   children,
 }: MemberProviderProps) {
-  const [user, loadingUser] =
-    useAuthState(auth);
+  const [user, loadingUser] = useAuthState(auth);
 
-  const [memberState, setMemberState] =
-    useState<MemberState>({
-      userId: null,
-      role: null,
-      helpers: [],
-    });
+  const [memberState, setMemberState] = useState<MemberState>({
+    userId: null,
+    role: null,
+    helpers: [],
+  });
 
   const userId = user?.uid ?? null;
 
   useEffect(() => {
     let cancelled = false;
+    let unsubscribeHelpers: (() => void) | undefined;
+
+    if (loadingUser || !userId) {
+      return;
+    }
+
+    const updateAccess = (
+      role: MemberRole | null,
+      helpers: Member[] = [],
+    ) => {
+      if (!cancelled) {
+        setMemberState({
+          userId,
+          role,
+          helpers,
+        });
+      }
+    };
 
     const loadMemberAccess = async () => {
-      if (loadingUser || !userId) {
-        return;
-      }
-
       try {
         const memberDocument = doc(
-          db,
-          "businesses",
-          "mila-cleaning-tracker",
-          "members",
-          userId
+          membersCollection,
+          userId,
         );
 
-        const snapshot =
-          await getDoc(memberDocument);
+        const memberSnapshot = await getDoc(memberDocument);
 
         if (cancelled) {
           return;
         }
 
-        if (!snapshot.exists()) {
-          setMemberState({
-            userId,
-            role: null,
-            helpers: [],
-          });
+        if (!memberSnapshot.exists()) {
+          updateAccess(null);
           return;
         }
 
-        const memberData =
-          snapshot.data();
-
-        const currentRole =
-          memberData.role;
+        const currentRole = memberSnapshot.data().role;
 
         if (!isMemberRole(currentRole)) {
-          setMemberState({
-            userId,
-            role: null,
-            helpers: [],
-          });
+          updateAccess(null);
           return;
         }
 
         if (currentRole !== "admin") {
-          setMemberState({
-            userId,
-            role: currentRole,
-            helpers: [],
-          });
+          updateAccess(currentRole);
           return;
         }
 
         const helpersQuery = query(
           membersCollection,
-          where("role", "==", "helper")
+          where("role", "==", "helper"),
         );
 
-        const helpersSnapshot =
-          await getDocs(helpersQuery);
+        unsubscribeHelpers = onSnapshot(
+          helpersQuery,
+          (snapshot) => {
+            const helpers: Member[] = snapshot.docs.map(
+              (helperDocument) => {
+                const data = helperDocument.data();
+                const rate = data.payoutPercentage;
 
-        if (cancelled) {
-          return;
-        }
+                return {
+                  uid: helperDocument.id,
+                  email:
+                    typeof data.email === "string"
+                      ? data.email
+                      : "",
+                  role: "helper",
+                  payoutPercentage:
+                    typeof rate === "number" &&
+                    Number.isFinite(rate) &&
+                    rate >= 0 &&
+                    rate <= 100
+                      ? rate
+                      : 50,
+                };
+              },
+            );
 
-        const savedHelpers =
-          helpersSnapshot.docs.map(
-            (helperDocument) => {
-              const helperData =
-                helperDocument.data();
+            updateAccess("admin", helpers);
+          },
+          (error) => {
+            console.error(
+              "Failed to listen for helper updates:",
+              error,
+            );
 
-              return {
-                uid: helperDocument.id,
-                email:
-                  typeof helperData.email === "string" ? helperData.email : "",
-                role: "helper" as const,
-                payoutPercentage:
-                  typeof helperData.payoutPercentage === "number" &&
-                  Number.isFinite(helperData.payoutPercentage) &&
-                  helperData.payoutPercentage >= 0 &&
-                  helperData.payoutPercentage <= 100
-                    ? helperData.payoutPercentage
-                    : 50,
-              };
-            }
-          );
-
-        setMemberState({
-          userId,
-          role: currentRole,
-          helpers: savedHelpers,
-        });
+            updateAccess(null);
+          },
+        );
       } catch (error) {
         if (cancelled) {
           return;
@@ -162,14 +151,10 @@ export function MemberProvider({
 
         console.error(
           "Failed to load member access:",
-          error
+          error,
         );
 
-        setMemberState({
-          userId,
-          role: null,
-          helpers: [],
-        });
+        updateAccess(null);
       }
     };
 
@@ -177,6 +162,7 @@ export function MemberProvider({
 
     return () => {
       cancelled = true;
+      unsubscribeHelpers?.();
     };
   }, [userId, loadingUser]);
 
@@ -184,22 +170,17 @@ export function MemberProvider({
     userId !== null &&
     memberState.userId === userId;
 
-  const role =
-    stateBelongsToCurrentUser
-      ? memberState.role
-      : null;
+  const role = stateBelongsToCurrentUser
+    ? memberState.role
+    : null;
 
-  const helpers =
-    stateBelongsToCurrentUser
-      ? memberState.helpers
-      : [];
+  const helpers = stateBelongsToCurrentUser
+    ? memberState.helpers
+    : [];
 
   const loadingRole =
     loadingUser ||
-    (
-      userId !== null &&
-      !stateBelongsToCurrentUser
-    );
+    (userId !== null && !stateBelongsToCurrentUser);
 
   return (
     <MemberContext.Provider

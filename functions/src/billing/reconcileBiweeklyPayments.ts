@@ -64,8 +64,14 @@ export const reconcileBiweeklyPayments = onSchedule({
         const rates = new Map<string, number>();
         for (const helper of helperSnapshot.docs) {
           const rate = helper.data().payoutPercentage;
-          if (typeof rate === "number" && Number.isFinite(rate) &&
-              rate >= 0 && rate <= 100) rates.set(helper.id, rate);
+          if (rate === undefined) {
+            rates.set(helper.id, 50);
+          } else if (typeof rate === "number" && Number.isFinite(rate) &&
+              rate >= 0 && rate <= 100) {
+            rates.set(helper.id, rate);
+          } else {
+            throw new Error("Invalid payout rate for helper " + helper.id);
+          }
         }
         const planned = planMissingBiweeklyPayments(
           {id: current.id, data: current.data() ?? {}},
@@ -110,3 +116,4 @@ export const reconcileBiweeklyPayments = onSchedule({
   });
   if (failures) throw new Error("One or more biweekly clients need review.");
 });
+

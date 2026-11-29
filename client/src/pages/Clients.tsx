@@ -1,4 +1,4 @@
-import { useContext } from "react";
+﻿import { useContext } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   ArrowRight,
@@ -9,24 +9,7 @@ import {
   Plus,
 } from "lucide-react";
 import { ClientContext } from "../context/ClientContext";
-import type { Client } from "../types/client";
-
-function getMonthlyEstimate(client: Client) {
-  const price = client.pricePerCleaning || 0;
-
-  switch (client.frequency) {
-    case "Weekly":
-      return price * 4;
-    case "Twice Weekly":
-      return price * 8;
-    case "Twice Monthly":
-      return price * 2;
-    case "Monthly":
-      return price;
-    default:
-      return 0;
-  }
-}
+import { getAverageMonthlyGross } from "../utils/monthlyRevenueEstimate";
 
 function Clients() {
   const navigate = useNavigate();
@@ -42,8 +25,13 @@ function Clients() {
 
   const monthlyEstimate = clients.reduce((total, client) => {
     if (!client.active) return total;
-    return total + getMonthlyEstimate(client);
+    return total + getAverageMonthlyGross(client);
   }, 0);
+
+  const formattedMonthlyEstimate = new Intl.NumberFormat("en-US", {
+    style: "currency",
+    currency: "USD",
+  }).format(Math.round(monthlyEstimate * 100) / 100);
 
   const sortedClients = [...clients].sort((a, b) => {
     if (a.active !== b.active) {
@@ -103,10 +91,10 @@ function Clients() {
 
           <div className="rounded-2xl bg-[var(--cream)] p-4">
             <p className="text-xs font-medium uppercase tracking-wide text-[var(--blue-dark)]">
-              Monthly Revenue 
+              Avg. Monthly Gross
             </p>
             <p className="mt-1 text-2xl font-bold text-[var(--charcoal)]">
-              ${monthlyEstimate}
+              {formattedMonthlyEstimate}
             </p>
           </div>
         </div>

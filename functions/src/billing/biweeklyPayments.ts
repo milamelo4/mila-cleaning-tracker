@@ -162,8 +162,12 @@ export function planMissingBiweeklyPayments(
       }
       actualHours += hours;
       for (const helper of new Set<string>(data.assignedHelpers)) {
+        const configuredRate = helperRates.get(helper);
+        if (configuredRate === undefined) {
+          throw new Error("Missing payout rate for helper " + helper);
+        }
         const payout = getDefaultHelperPayout(
-          price, true, helperRates.get(helper) ?? 50
+          price, true, configuredRate
         );
         payoutCents += Math.round(payout * 100);
       }
@@ -192,3 +196,4 @@ export function planMissingBiweeklyPayments(
     a.data.periodEnd.localeCompare(b.data.periodEnd)
   );
 }
+
