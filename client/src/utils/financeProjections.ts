@@ -1,4 +1,4 @@
-
+﻿
 import type {Client} from "../types/client";
 import type {Cleaning} from "../types/cleaning";
 import type {Payment} from "../types/payment";
@@ -77,6 +77,24 @@ export function calculateFinanceProjection({
   const recordedBiweeklyBills = new Set<string>();
 
   for (const payment of payments) {
+    // Recognize older invoices by their Firestore document IDs.
+    const documentId = payment.firestoreId ?? "";
+
+    if (documentId.startsWith("monthly_")) {
+      const month = documentId.slice(-7);
+
+      if (/^\d{4}-\d{2}$/.test(month)) {
+        recordedMonthlyBills.add(
+          `${payment.clientId}_${month}`
+        );
+      }
+    }
+
+    if (documentId.startsWith("biweekly_") && payment.periodEnd) {
+      recordedBiweeklyBills.add(
+        `${payment.clientId}_${payment.periodEnd}`
+      );
+    }
     if (payment.cleaningId) {
       recordedCleaningIds.add(payment.cleaningId);
     }
@@ -252,3 +270,4 @@ export function calculateFinanceProjection({
     hasIncompleteEstimates,
   };
 }
+
