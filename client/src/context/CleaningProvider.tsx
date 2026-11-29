@@ -424,11 +424,7 @@ export function CleaningProvider({ children }: CleaningProviderProps) {
       return total + calculateCleaningHelperPayout(pricePerCleaning, helpers, helperRates);
     }, 0);
 
-    if (helperPayout > monthlyRate) {
-      throw new Error(
-        "Monthly helper payout cannot be greater than the monthly client rate.",
-      );
-    }
+    const helperPayoutExceedsMonthlyRate = helperPayout > monthlyRate;
 
     const monthlyPaymentId = `monthly_${cleaning.clientId}_${billingPeriod}`;
 
@@ -466,7 +462,11 @@ export function CleaningProvider({ children }: CleaningProviderProps) {
       (paymentDocument) => paymentDocument.data().paid === true,
     );
 
-    if (hasPaidLegacyPayment || paidMonthlyPayoutConflict) {
+    if (
+      hasPaidLegacyPayment ||
+      helperPayoutExceedsMonthlyRate ||
+      paidMonthlyPayoutConflict
+    ) {
       const reviewDoc = doc(
         db,
         "businesses",
@@ -482,9 +482,9 @@ export function CleaningProvider({ children }: CleaningProviderProps) {
         clientName,
         billingMonth: billingPeriod,
         status: "Open",
-        reason: oldPaymentsThisMonth.length > 0
+        reason: hasPaidLegacyPayment
           ? "LEGACY_MONTHLY_CONFLICT"
-          : "PAID_MONTHLY_PAYOUT_EXCEEDS_CHARGE",
+          : "MONTHLY_PAYOUT_EXCEEDS_CHARGE",
         updatedAt: serverTimestamp(),
       });
 

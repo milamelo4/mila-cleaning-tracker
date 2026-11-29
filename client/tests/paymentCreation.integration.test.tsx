@@ -548,3 +548,49 @@ test("unpaid legacy monthly payment is safely consolidated", async () => {
 
   expect(completedCleaning.data()?.status).toBe("Completed");
 });
+
+test("helper costs above monthly rate flag review without blocking completion", async () => {
+  const { clientId, visits } = await seed(
+    "Fixed Monthly",
+    (id) => [
+      makeCleaning(id, "2026-11-04", ["helper-a"], "Completed"),
+      makeCleaning(id, "2026-11-18", ["helper-b"]),
+    ],
+  );
+
+  await adminDb.doc(
+    `${businessPath}/clients/${clientId}`,
+  ).update({ monthlyRate: 100 });
+
+  const paymentRef = adminDb.doc(
+    `${businessPath}/payments/monthly_${clientId}_2026-11`,
+  );
+  const reviewRef = adminDb.doc(
+    `${businessPath}/billingReviews/monthly_${clientId}_2026-11`,
+  );
+
+  createdPaths.add(paymentRef.path);
+  createdPaths.add(reviewRef.path);
+
+  await completeCleaning(visits[1]);
+
+  const savedCleaning = await adminDb.doc(
+    `${businessPath}/cleanings/${visits[1].firestoreId}`,
+  ).get();
+
+  expect(savedCleaning.data()?.status).toBe("Completed");
+  expect((await paymentRef.get()).exists).toBe(false);
+
+  const review = (await reviewRef.get()).data();
+
+  expect(review?.status).toBe("Open");
+  expect(review?.reason).toBe("MONTHLY_PAYOUT_EXCEEDS_CHARGE");
+  expect(review?.clientId).toBe(clientId);
+
+  const payments = await adminDb
+    .collection(`${businessPath}/payments`)
+    .where("clientId", "==", clientId)
+    .get();
+
+  expect(payments.size).toBe(0);
+});

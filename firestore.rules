@@ -528,7 +528,8 @@ service cloud.firestore {
             && data.status in ["Open", "Resolved"]
             && data.reason in [
               "LEGACY_MONTHLY_CONFLICT",
-              "PAID_MONTHLY_PAYOUT_EXCEEDS_CHARGE"
+              "PAID_MONTHLY_PAYOUT_EXCEEDS_CHARGE",
+              "MONTHLY_PAYOUT_EXCEEDS_CHARGE"
             ]
             && data.updatedAt is timestamp
             && (

@@ -50,8 +50,11 @@ function getReason(reason: string): string {
     return "Older payment records exist for this month. Review them before adjusting the monthly invoice.";
   }
 
-  if (reason === "PAID_MONTHLY_PAYOUT_EXCEEDS_CHARGE") {
-    return "Helper payouts exceed the recorded charge on a paid monthly invoice.";
+  if (
+    reason === "PAID_MONTHLY_PAYOUT_EXCEEDS_CHARGE" ||
+    reason === "MONTHLY_PAYOUT_EXCEEDS_CHARGE"
+  ) {
+    return "Helper payouts exceed the monthly charge. Review the payment amount and helper costs.";
   }
 
   return "This month's payment records need a manual review.";
