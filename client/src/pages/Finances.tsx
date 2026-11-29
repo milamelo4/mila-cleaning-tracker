@@ -21,6 +21,7 @@ import { calculateNetEarnings } from "../utils/paymentCalculations";
 import { calculateFinanceProjection } from "../utils/financeProjections";
 
 import HelperPaySettings from "../components/HelperPaySettings";
+import BillingReviewAlerts from "../components/BillingReviewAlerts";
 
 type Period =
   | "this-month"
@@ -350,6 +351,7 @@ function Finances() {
           Track your income, hours, and business performance.
         </p>
       </div>
+      <BillingReviewAlerts />
       <HelperPaySettings />
       {/* Filters */}
       <section className="rounded-2xl border border-[var(--border-soft)] bg-white p-4 shadow-sm">

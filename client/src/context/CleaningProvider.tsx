@@ -10,6 +10,7 @@ import {
   query,
   updateDoc,
   where,
+  serverTimestamp,
   writeBatch,
 } from "firebase/firestore";
 
@@ -455,6 +456,37 @@ export function CleaningProvider({ children }: CleaningProviderProps) {
       },
     );
 
+    const existingMonthlyPayment = monthlyPaymentSnapshot.data();
+    const paidMonthlyPayoutConflict =
+      existingMonthlyPayment?.paid === true &&
+      typeof existingMonthlyPayment.amountCharged === "number" &&
+      helperPayout > existingMonthlyPayment.amountCharged;
+
+    if (oldPaymentsThisMonth.length > 0 || paidMonthlyPayoutConflict) {
+      const reviewDoc = doc(
+        db,
+        "businesses",
+        "mila-cleaning-tracker",
+        "billingReviews",
+        `monthly_${cleaning.clientId}_${billingPeriod}`,
+      );
+
+      const reviewBatch = writeBatch(db);
+      reviewBatch.update(cleaningDoc, cleaningData);
+      reviewBatch.set(reviewDoc, {
+        clientId: cleaning.clientId,
+        clientName,
+        billingMonth: billingPeriod,
+        status: "Open",
+        reason: oldPaymentsThisMonth.length > 0
+          ? "LEGACY_MONTHLY_CONFLICT"
+          : "PAID_MONTHLY_PAYOUT_EXCEEDS_CHARGE",
+        updatedAt: serverTimestamp(),
+      });
+
+      await reviewBatch.commit();
+      return;
+    }
     // Never automatically delete a payment that was already paid.
     assertNoPaidLegacyPayments(
       oldPaymentsThisMonth.map((paymentDocument) => ({

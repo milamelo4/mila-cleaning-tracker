@@ -41,6 +41,8 @@ test("payment rules protect generated invoices while retaining admin edits", asy
   const cleaningClient = business.collection("clients").doc(id + "-per");
   const cleaning = business.collection("cleanings").doc(id + "-cleaning");
   const cleaningPayment = business.collection("payments").doc(id + "-per-payment");
+  const billingReview = business.collection("billingReviews").doc(
+    "monthly_" + id + "_2026-11");
   const original = {
     cleaningId: "", cleaningDate: "", clientId: id,
     clientName: "Rules test client", billingType: "Biweekly",
@@ -71,6 +73,11 @@ test("payment rules protect generated invoices while retaining admin edits", asy
     setup.set(helperMember, {role: "helper"});
     setup.set(client, {name: original.clientName, billingType: "Biweekly"});
     setup.set(payment, original);
+    setup.set(billingReview, {
+      clientId: id, clientName: original.clientName,
+      billingMonth: "2026-11", status: "Open",
+      reason: "LEGACY_MONTHLY_CONFLICT", updatedAt: new Date(),
+    });
     setup.set(cleaningClient, {name: ordinary.clientName, billingType: "Per Cleaning"});
     setup.set(cleaning, {
       clientId: cleaningClient.id, date: ordinary.cleaningDate, status: "Completed",
@@ -107,6 +114,11 @@ test("payment rules protect generated invoices while retaining admin edits", asy
       paid: true, paidDate: "2026-11-24",
     });
     await webDb.deleteDoc(reference(admin, cleaningPayment));
+    const adminReview = reference(admin, billingReview);
+    assert.equal((await webDb.getDoc(adminReview)).data().status, "Open");
+    await denied(() => webDb.getDoc(reference(helper, billingReview)));
+    await denied(() => webDb.deleteDoc(reference(helper, billingReview)));
+    console.log("PASS: Billing reviews are admin-only");
     console.log("PASS: Ordinary per-cleaning payment flow is unchanged");
   } finally {
     await Promise.allSettled([admin, helper].map(async ({localApp, localDb}) => {
@@ -115,7 +127,7 @@ test("payment rules protect generated invoices while retaining admin edits", asy
     }));
     const cleanup = db.batch();
     for (const ref of [adminMember, helperMember, client, payment, other,
-      reserved, cleaningClient, cleaning, cleaningPayment]) cleanup.delete(ref);
+      reserved, cleaningClient, cleaning, cleaningPayment, billingReview]) cleanup.delete(ref);
     try {
       await cleanup.commit();
     } finally {

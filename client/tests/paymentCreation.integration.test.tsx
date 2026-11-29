@@ -1,9 +1,13 @@
 ﻿/**
  * @vitest-environment jsdom
  */
+/// <reference types="node" />
+
 import { afterAll, afterEach, beforeAll, expect, test, vi } from "vitest";
 import { act, cleanup, render, waitFor } from "@testing-library/react";
 import { useContext } from "react";
+import { MemoryRouter } from "react-router-dom";
+import BillingReviewAlerts from "../src/components/BillingReviewAlerts";
 import { createRequire } from "node:module";
 import { resolve } from "node:path";
 import { randomUUID } from "node:crypto";
@@ -398,16 +402,73 @@ test("paid legacy payment is preserved during monthly consolidation", async () =
 
   await legacyRef.set(legacyPayment);
 
-  await expect(
-    completeCleaning(visits[1]),
-  ).rejects.toThrow(/Paid older payments exist/);
+  const reviewRef = adminDb.doc(
+    `${businessPath}/billingReviews/monthly_${clientId}_2026-11`,
+  );
+  createdPaths.add(reviewRef.path);
+
+  await completeCleaning(visits[1]);
 
   expect((await legacyRef.get()).data()).toEqual(legacyPayment);
   expect((await monthlyRef.get()).exists).toBe(false);
+
+  const review = (await reviewRef.get()).data();
+  expect(review?.status).toBe("Open");
+  expect(review?.reason).toBe("LEGACY_MONTHLY_CONFLICT");
+  expect(review?.clientId).toBe(clientId);
 
   const secondCleaning = await adminDb.doc(
     `${businessPath}/cleanings/${visits[1].firestoreId}`,
   ).get();
 
-  expect(secondCleaning.data()?.status).toBe("Scheduled");
+  expect(secondCleaning.data()?.status).toBe("Completed");
+
+  const payments = await adminDb
+    .collection(`${businessPath}/payments`)
+    .where("clientId", "==", clientId)
+    .get();
+  expect(payments.size).toBe(1);
+});
+
+test("billing review alert appears and updates live", async () => {
+  const clientId = `review-ui-${randomUUID()}`;
+  const reviewRef = adminDb.doc(
+    `${businessPath}/billingReviews/monthly_${clientId}_2026-11`,
+  );
+  createdPaths.add(reviewRef.path);
+
+  const view = render(
+    <MemoryRouter>
+      <MemberContext.Provider
+        value={{ role: "admin", loadingRole: false, helpers: [] }}
+      >
+        <BillingReviewAlerts />
+      </MemberContext.Provider>
+    </MemoryRouter>,
+  );
+
+  try {
+    await reviewRef.set({
+      clientId,
+      clientName: "Review UI Client",
+      billingMonth: "2026-11",
+      status: "Open",
+      reason: "LEGACY_MONTHLY_CONFLICT",
+      updatedAt: new Date(),
+    });
+
+    await waitFor(() => {
+      expect(view.getByText("Review UI Client")).toBeTruthy();
+    });
+
+    expect(view.getByText("Review payments")).toBeTruthy();
+
+    await reviewRef.delete();
+
+    await waitFor(() => {
+      expect(view.queryByText("Review UI Client")).toBeNull();
+    });
+  } finally {
+    view.unmount();
+  }
 });
