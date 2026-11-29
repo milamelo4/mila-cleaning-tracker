@@ -1,4 +1,4 @@
-import { useContext, useEffect, useState, type ReactNode } from "react";
+﻿import { useContext, useEffect, useState, type ReactNode } from "react";
 
 import {
   collection,
@@ -17,7 +17,8 @@ import { useAuthState } from "react-firebase-hooks/auth";
 
 import { auth, db } from "../firebase";
 import type { Cleaning } from "../types/cleaning";
-import { getDefaultHelperPayout } from "../utils/paymentCalculations";
+import { calculateCleaningHelperPayout } from "../utils/paymentCalculations";
+import { loadHelperRates } from "../services/helperPayRates";
 import { CleaningContext } from "./CleaningContext";
 import { MemberContext } from "./MemberContext";
 
@@ -290,9 +291,13 @@ export function CleaningProvider({ children }: CleaningProviderProps) {
         throw new Error("Client price per cleaning is missing or invalid.");
       }
 
-      const hasHelper = cleaning.assignedHelpers.length > 0;
+      const helperRates = await loadHelperRates(cleaning.assignedHelpers);
 
-      const helperPayout = getDefaultHelperPayout(pricePerCleaning, hasHelper);
+      const helperPayout = calculateCleaningHelperPayout(
+        pricePerCleaning,
+        cleaning.assignedHelpers,
+        helperRates,
+      );
 
       const paymentDoc = doc(paymentsCollection, cleaning.firestoreId);
 
@@ -330,7 +335,7 @@ export function CleaningProvider({ children }: CleaningProviderProps) {
     }
 
     // =====================================================
-    // BIWEEKLY — EVERY 14 DAYS
+    // BIWEEKLY â€” EVERY 14 DAYS
     // =====================================================
 
     if (billingType === "Biweekly") {
@@ -341,7 +346,7 @@ export function CleaningProvider({ children }: CleaningProviderProps) {
     }
 
     // =====================================================
-    // FIXED MONTHLY — LEGACY SUPPORT
+    // FIXED MONTHLY â€” LEGACY SUPPORT
     // =====================================================
 
     const monthlyRate =
@@ -386,6 +391,14 @@ export function CleaningProvider({ children }: CleaningProviderProps) {
       return total + hours;
     }, 0);
 
+    const helperRates = await loadHelperRates(
+      monthlyCleanings.flatMap((monthlyCleaning) =>
+        Array.isArray(monthlyCleaning.assignedHelpers)
+          ? monthlyCleaning.assignedHelpers
+          : [],
+      ),
+    );
+
     const helperPayout = monthlyCleanings.reduce((total, monthlyCleaning) => {
       const helpers = Array.isArray(monthlyCleaning.assignedHelpers)
         ? monthlyCleaning.assignedHelpers
@@ -403,7 +416,7 @@ export function CleaningProvider({ children }: CleaningProviderProps) {
         );
       }
 
-      return total + getDefaultHelperPayout(pricePerCleaning, true);
+      return total + calculateCleaningHelperPayout(pricePerCleaning, helpers, helperRates);
     }, 0);
 
     if (helperPayout > monthlyRate) {
@@ -538,3 +551,4 @@ export function CleaningProvider({ children }: CleaningProviderProps) {
     </CleaningContext.Provider>
   );
 }
+
