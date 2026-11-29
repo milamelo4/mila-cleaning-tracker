@@ -486,3 +486,65 @@ test("billing review alert appears and updates live", async () => {
     view.unmount();
   }
 });
+
+test("unpaid legacy monthly payment is safely consolidated", async () => {
+  const { clientId, visits } = await seed(
+    "Fixed Monthly",
+    (id) => [
+      makeCleaning(id, "2026-11-03", ["helper-a"], "Completed"),
+      makeCleaning(id, "2026-11-17", ["helper-b"]),
+    ],
+  );
+
+  const legacyRef = adminDb.doc(
+    `${businessPath}/payments/legacy_${clientId}`,
+  );
+  const monthlyRef = adminDb.doc(
+    `${businessPath}/payments/monthly_${clientId}_2026-11`,
+  );
+  const reviewRef = adminDb.doc(
+    `${businessPath}/billingReviews/monthly_${clientId}_2026-11`,
+  );
+
+  createdPaths.add(legacyRef.path);
+  createdPaths.add(monthlyRef.path);
+  createdPaths.add(reviewRef.path);
+
+  await legacyRef.set({
+    cleaningId: visits[0].firestoreId,
+    clientId,
+    clientName: "Integration Test Client",
+    cleaningDate: visits[0].date,
+    amountCharged: 200,
+    actualHours: 3,
+    helperPayout: 70,
+    paid: false,
+    paidDate: "",
+    notes: "",
+  });
+
+  await completeCleaning(visits[1]);
+
+  expect((await legacyRef.get()).exists).toBe(false);
+  expect((await reviewRef.get()).exists).toBe(false);
+
+  const monthlyPayment = (await monthlyRef.get()).data();
+
+  expect(monthlyPayment?.paid).toBe(false);
+  expect(monthlyPayment?.amountCharged).toBe(800);
+  expect(monthlyPayment?.helperPayout).toBe(110);
+  expect(monthlyPayment?.actualHours).toBe(6);
+
+  const payments = await adminDb
+    .collection(`${businessPath}/payments`)
+    .where("clientId", "==", clientId)
+    .get();
+
+  expect(payments.size).toBe(1);
+
+  const completedCleaning = await adminDb.doc(
+    `${businessPath}/cleanings/${visits[1].firestoreId}`,
+  ).get();
+
+  expect(completedCleaning.data()?.status).toBe("Completed");
+});

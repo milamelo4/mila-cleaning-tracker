@@ -462,7 +462,11 @@ export function CleaningProvider({ children }: CleaningProviderProps) {
       typeof existingMonthlyPayment.amountCharged === "number" &&
       helperPayout > existingMonthlyPayment.amountCharged;
 
-    if (oldPaymentsThisMonth.length > 0 || paidMonthlyPayoutConflict) {
+    const hasPaidLegacyPayment = oldPaymentsThisMonth.some(
+      (paymentDocument) => paymentDocument.data().paid === true,
+    );
+
+    if (hasPaidLegacyPayment || paidMonthlyPayoutConflict) {
       const reviewDoc = doc(
         db,
         "businesses",
