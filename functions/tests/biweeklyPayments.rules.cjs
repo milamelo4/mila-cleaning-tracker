@@ -118,6 +118,21 @@ test("payment rules protect generated invoices while retaining admin edits", asy
     assert.equal((await webDb.getDoc(adminReview)).data().status, "Open");
     await denied(() => webDb.getDoc(reference(helper, billingReview)));
     await denied(() => webDb.deleteDoc(reference(helper, billingReview)));
+    await denied(() => webDb.updateDoc(reference(helper, billingReview), {
+      status: "Resolved", resolvedBy: helperId, resolvedAt: new Date(),
+    }));
+    await webDb.updateDoc(adminReview, {
+      status: "Resolved", resolvedBy: adminId, resolvedAt: new Date(),
+    });
+    assert.equal((await billingReview.get()).data().status, "Resolved");
+    await denied(() => webDb.deleteDoc(adminReview));
+
+    await webDb.setDoc(adminReview, {
+      clientId: id, clientName: original.clientName,
+      billingMonth: "2026-11", status: "Open",
+      reason: "LEGACY_MONTHLY_CONFLICT", updatedAt: new Date(),
+    });
+    assert.equal((await billingReview.get()).data().status, "Open");
     console.log("PASS: Billing reviews are admin-only");
     console.log("PASS: Ordinary per-cleaning payment flow is unchanged");
   } finally {

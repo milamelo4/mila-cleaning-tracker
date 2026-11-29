@@ -1,14 +1,18 @@
 import { useContext, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
+import { useAuthState } from "react-firebase-hooks/auth";
 import { AlertTriangle } from "lucide-react";
 import {
   collection,
+  doc,
   onSnapshot,
   query,
+  serverTimestamp,
+  updateDoc,
   where,
 } from "firebase/firestore";
 
-import { db } from "../firebase";
+import { auth, db } from "../firebase";
 import { MemberContext } from "../context/MemberContext";
 
 type BillingReview = {
@@ -55,6 +59,9 @@ function getReason(reason: string): string {
 
 export default function BillingReviewAlerts() {
   const member = useContext(MemberContext);
+  const [user] = useAuthState(auth);
+  const [resolvingId, setResolvingId] = useState<string | null>(null);
+  const [resolveError, setResolveError] = useState("");
   const isAdmin =
     member?.role === "admin" && member.loadingRole === false;
 
@@ -116,6 +123,35 @@ export default function BillingReviewAlerts() {
     );
   }, [isAdmin]);
 
+  async function markReviewed(reviewId: string) {
+    if (!isAdmin || !user?.uid) return;
+
+    setResolvingId(reviewId);
+    setResolveError("");
+
+    try {
+      await updateDoc(
+        doc(
+          db,
+          "businesses",
+          "mila-cleaning-tracker",
+          "billingReviews",
+          reviewId,
+        ),
+        {
+          status: "Resolved",
+          resolvedBy: user.uid,
+          resolvedAt: serverTimestamp(),
+        },
+      );
+    } catch (error) {
+      console.error("Failed to resolve billing review:", error);
+      setResolveError("Could not save the review. Please try again.");
+    } finally {
+      setResolvingId(null);
+    }
+  }
+
   if (!isAdmin) {
     return null;
   }
@@ -147,6 +183,9 @@ export default function BillingReviewAlerts() {
         These cleanings were completed, but their payments need attention.
         Existing payment records were preserved.
       </p>
+      <p className="mt-2 text-sm font-semibold">
+        Mark a warning reviewed only after checking and addressing its payments.
+      </p>
 
       <ul className="mt-4 space-y-3">
         {state.reviews.map((review) => (
@@ -162,9 +201,23 @@ export default function BillingReviewAlerts() {
             <p className="mt-2 text-sm">
               {getReason(review.reason)}
             </p>
+            <button
+              type="button"
+              disabled={resolvingId !== null}
+              onClick={() => { void markReviewed(review.id); }}
+              className="mt-3 rounded-lg border border-amber-500 px-3 py-2 text-sm font-semibold disabled:opacity-50"
+            >
+              {resolvingId === review.id ? "Saving..." : "Mark reviewed"}
+            </button>
           </li>
         ))}
       </ul>
+
+      {resolveError && (
+        <p role="alert" className="mt-3 text-sm font-semibold">
+          {resolveError}
+        </p>
+      )}
 
       <Link
         to="/payments"

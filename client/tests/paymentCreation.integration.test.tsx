@@ -1,10 +1,10 @@
-﻿/**
+/**
  * @vitest-environment jsdom
  */
 /// <reference types="node" />
 
 import { afterAll, afterEach, beforeAll, expect, test, vi } from "vitest";
-import { act, cleanup, render, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react";
 import { useContext } from "react";
 import { MemoryRouter } from "react-router-dom";
 import BillingReviewAlerts from "../src/components/BillingReviewAlerts";
@@ -463,11 +463,25 @@ test("billing review alert appears and updates live", async () => {
 
     expect(view.getByText("Review payments")).toBeTruthy();
 
-    await reviewRef.delete();
+    const reviewRow = view.getByText("Review UI Client").closest("li");
+
+    if (!reviewRow) {
+      throw new Error("Billing review row not found.");
+    }
+
+    fireEvent.click(
+      within(reviewRow).getByRole("button", { name: "Mark reviewed" }),
+    );
+
+    await waitFor(async () => {
+      expect((await reviewRef.get()).data()?.status).toBe("Resolved");
+    });
 
     await waitFor(() => {
       expect(view.queryByText("Review UI Client")).toBeNull();
     });
+
+    expect((await reviewRef.get()).data()?.resolvedBy).toBe(adminId);
   } finally {
     view.unmount();
   }
