@@ -1,4 +1,4 @@
-import { useContext, useState } from "react";
+﻿import { useContext, useState } from "react";
 import { doc, updateDoc } from "firebase/firestore";
 
 import { db } from "../firebase";
@@ -100,9 +100,10 @@ export default function HelperPaySettings() {
         <p>No helpers found.</p>
       ) : (
         memberContext.helpers.map((helper) => (
-          <HelperPayRow key={helper.uid} helper={helper} />
+          <HelperPayRow key={`${helper.uid}:${helper.payoutPercentage ?? 50}`} helper={helper} />
         ))
       )}
     </section>
   );
 }
+

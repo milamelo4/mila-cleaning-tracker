@@ -2,13 +2,14 @@
  * @vitest-environment jsdom
  */
 import { afterAll, afterEach, beforeAll, expect, test, vi } from "vitest";
-import { act, cleanup, render } from "@testing-library/react";
+import { act, cleanup, render, waitFor } from "@testing-library/react";
 import { useContext } from "react";
 import { createRequire } from "node:module";
 import { resolve } from "node:path";
 import { randomUUID } from "node:crypto";
 
 import { CleaningProvider } from "../src/context/CleaningProvider";
+import { MemberProvider } from "../src/context/MemberProvider";
 import { CleaningContext } from "../src/context/CleaningContext";
 import { MemberContext } from "../src/context/MemberContext";
 import type { Cleaning } from "../src/types/cleaning";
@@ -271,3 +272,43 @@ test("monthly payment includes both helpers at their own rates", async () => {
   expect(payment?.paid).toBe(false);
 });
 
+
+test("helper percentage changes update without refreshing", async () => {
+  function DisplayHelperRate() {
+    const context = useContext(MemberContext);
+    const rate = context?.helpers.find(
+      (helper) => helper.uid === "helper-a",
+    )?.payoutPercentage;
+
+    return (
+      <div data-testid="helper-rate">
+        {rate === undefined ? "loading" : String(rate)}
+      </div>
+    );
+  }
+
+  const view = render(
+    <MemberProvider>
+      <DisplayHelperRate />
+    </MemberProvider>,
+  );
+
+  const helperRef = adminDb.doc(
+    `${businessPath}/members/helper-a`,
+  );
+
+  try {
+    await waitFor(() => {
+      expect(view.getByTestId("helper-rate").textContent).toBe("35");
+    });
+
+    await helperRef.update({ payoutPercentage: 42.5 });
+
+    await waitFor(() => {
+      expect(view.getByTestId("helper-rate").textContent).toBe("42.5");
+    });
+  } finally {
+    view.unmount();
+    await helperRef.update({ payoutPercentage: 35 });
+  }
+});
