@@ -156,7 +156,18 @@ export function calculateFinanceProjection({
 
     if (cleaningInPeriod) {
       remainingScheduledCleanings.push(cleaning);
+    }
 
+    const helperReferenceDate =
+      client.billingType === "Biweekly"
+        ? getBiweeklyPeriodEnd(cleaning.date, client.biweeklyAnchorDate)
+        : cleaning.date;
+
+    if (!helperReferenceDate && cleaningInPeriod) {
+      hasIncompleteEstimates = true;
+    }
+
+    if (helperReferenceDate && matchesPeriod(helperReferenceDate)) {
       const helperIds = [
         ...new Set(cleaning.assignedHelpers),
       ];
