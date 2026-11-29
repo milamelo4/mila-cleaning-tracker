@@ -481,7 +481,52 @@ test("billing review alert appears and updates live", async () => {
       expect(view.queryByText("Review UI Client")).toBeNull();
     });
 
-    expect((await reviewRef.get()).data()?.resolvedBy).toBe(adminId);
+    const firstResolution = (await reviewRef.get()).data();
+    expect(firstResolution?.resolvedBy).toBe(adminId);
+
+    const firstHistory = await reviewRef.collection("events").get();
+    expect(firstHistory.size).toBe(1);
+    const firstEvent = firstHistory.docs[0];
+    createdPaths.add(firstEvent.ref.path);
+    expect(firstEvent.data().action).toBe("Resolved");
+    expect(firstEvent.data().reason).toBe("LEGACY_MONTHLY_CONFLICT");
+    expect(firstEvent.data().reviewedAt.toMillis()).toBe(
+      firstResolution?.resolvedAt.toMillis(),
+    );
+
+    await reviewRef.set({
+      clientId,
+      clientName: "Review UI Client",
+      billingMonth: "2026-11",
+      status: "Open",
+      reason: "MONTHLY_PAYOUT_EXCEEDS_CHARGE",
+      updatedAt: new Date(),
+    });
+
+    await waitFor(() => {
+      expect(view.getByText("Review UI Client")).toBeTruthy();
+    });
+
+    const secondRow = view.getByText("Review UI Client").closest("li");
+    if (!secondRow) throw new Error("Reopened review row not found.");
+    fireEvent.click(
+      within(secondRow).getByRole("button", { name: "Mark reviewed" }),
+    );
+
+    await waitFor(async () => {
+      expect((await reviewRef.get()).data()?.status).toBe("Resolved");
+    });
+
+    const allHistory = await reviewRef.collection("events").get();
+    expect(allHistory.size).toBe(2);
+    for (const event of allHistory.docs) {
+      createdPaths.add(event.ref.path);
+    }
+    expect((await firstEvent.ref.get()).exists).toBe(true);
+    expect(allHistory.docs.map((event) => event.data().reason).sort()).toEqual([
+      "LEGACY_MONTHLY_CONFLICT",
+      "MONTHLY_PAYOUT_EXCEEDS_CHARGE",
+    ]);
   } finally {
     view.unmount();
   }

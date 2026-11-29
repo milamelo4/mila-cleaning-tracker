@@ -8,8 +8,8 @@ import {
   onSnapshot,
   query,
   serverTimestamp,
-  updateDoc,
   where,
+  writeBatch,
 } from "firebase/firestore";
 
 import { auth, db } from "../firebase";
@@ -126,27 +126,38 @@ export default function BillingReviewAlerts() {
     );
   }, [isAdmin]);
 
-  async function markReviewed(reviewId: string) {
+  async function markReviewed(reviewId: string, reason: string) {
     if (!isAdmin || !user?.uid) return;
 
     setResolvingId(reviewId);
     setResolveError("");
 
     try {
-      await updateDoc(
-        doc(
-          db,
-          "businesses",
-          "mila-cleaning-tracker",
-          "billingReviews",
-          reviewId,
-        ),
-        {
-          status: "Resolved",
-          resolvedBy: user.uid,
-          resolvedAt: serverTimestamp(),
-        },
+      const reviewRef = doc(
+        db,
+        "businesses",
+        "mila-cleaning-tracker",
+        "billingReviews",
+        reviewId,
       );
+      const historyRef = doc(collection(reviewRef, "events"));
+      const batch = writeBatch(db);
+
+      batch.update(reviewRef, {
+        status: "Resolved",
+        resolvedBy: user.uid,
+        resolvedAt: serverTimestamp(),
+        resolutionEventId: historyRef.id,
+      });
+
+      batch.set(historyRef, {
+        action: "Resolved",
+        reviewedBy: user.uid,
+        reviewedAt: serverTimestamp(),
+        reason,
+      });
+
+      await batch.commit();
     } catch (error) {
       console.error("Failed to resolve billing review:", error);
       setResolveError("Could not save the review. Please try again.");
@@ -207,7 +218,7 @@ export default function BillingReviewAlerts() {
             <button
               type="button"
               disabled={resolvingId !== null}
-              onClick={() => { void markReviewed(review.id); }}
+              onClick={() => { void markReviewed(review.id, review.reason); }}
               className="mt-3 rounded-lg border border-amber-500 px-3 py-2 text-sm font-semibold disabled:opacity-50"
             >
               {resolvingId === review.id ? "Saving..." : "Mark reviewed"}

@@ -43,6 +43,7 @@ test("payment rules protect generated invoices while retaining admin edits", asy
   const cleaningPayment = business.collection("payments").doc(id + "-per-payment");
   const billingReview = business.collection("billingReviews").doc(
     "monthly_" + id + "_2026-11");
+  const reviewEvent = billingReview.collection("events").doc(id + "-resolution");
   const original = {
     cleaningId: "", cleaningDate: "", clientId: id,
     clientName: "Rules test client", billingType: "Biweekly",
@@ -121,10 +122,32 @@ test("payment rules protect generated invoices while retaining admin edits", asy
     await denied(() => webDb.updateDoc(reference(helper, billingReview), {
       status: "Resolved", resolvedBy: helperId, resolvedAt: new Date(),
     }));
-    await webDb.updateDoc(adminReview, {
-      status: "Resolved", resolvedBy: adminId, resolvedAt: new Date(),
+    const adminEvent = reference(admin, reviewEvent);
+    await denied(() => webDb.updateDoc(adminReview, {
+      status: "Resolved", resolvedBy: adminId,
+      resolvedAt: webDb.serverTimestamp(),
+      resolutionEventId: reviewEvent.id,
+    }));
+
+    const reviewBatch = webDb.writeBatch(admin.localDb);
+    reviewBatch.update(adminReview, {
+      status: "Resolved", resolvedBy: adminId,
+      resolvedAt: webDb.serverTimestamp(),
+      resolutionEventId: reviewEvent.id,
     });
+    reviewBatch.set(adminEvent, {
+      action: "Resolved", reviewedBy: adminId,
+      reviewedAt: webDb.serverTimestamp(),
+      reason: "LEGACY_MONTHLY_CONFLICT",
+    });
+    await reviewBatch.commit();
     assert.equal((await billingReview.get()).data().status, "Resolved");
+    assert.equal((await reviewEvent.get()).data().reviewedBy, adminId);
+    await denied(() => webDb.getDoc(reference(helper, reviewEvent)));
+    await denied(() => webDb.deleteDoc(adminEvent));
+    await denied(() => webDb.updateDoc(adminEvent, {
+      reason: "MONTHLY_PAYOUT_EXCEEDS_CHARGE",
+    }));
     await denied(() => webDb.deleteDoc(adminReview));
 
     await webDb.setDoc(adminReview, {
@@ -133,6 +156,7 @@ test("payment rules protect generated invoices while retaining admin edits", asy
       reason: "LEGACY_MONTHLY_CONFLICT", updatedAt: new Date(),
     });
     assert.equal((await billingReview.get()).data().status, "Open");
+    assert.equal((await reviewEvent.get()).exists, true);
     console.log("PASS: Billing reviews are admin-only");
     console.log("PASS: Ordinary per-cleaning payment flow is unchanged");
   } finally {
@@ -142,7 +166,7 @@ test("payment rules protect generated invoices while retaining admin edits", asy
     }));
     const cleanup = db.batch();
     for (const ref of [adminMember, helperMember, client, payment, other,
-      reserved, cleaningClient, cleaning, cleaningPayment, billingReview]) cleanup.delete(ref);
+      reserved, cleaningClient, cleaning, cleaningPayment, billingReview, reviewEvent]) cleanup.delete(ref);
     try {
       await cleanup.commit();
     } finally {
