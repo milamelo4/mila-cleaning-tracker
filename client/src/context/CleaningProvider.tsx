@@ -19,6 +19,10 @@ import { auth, db } from "../firebase";
 import type { Cleaning } from "../types/cleaning";
 import { calculateCleaningHelperPayout } from "../utils/paymentCalculations";
 import { loadHelperRates } from "../services/helperPayRates";
+import {
+  assertNoPaidLegacyPayments,
+  getMonthlyInvoiceUpdate,
+} from "../utils/monthlyInvoicePolicy";
 import { CleaningContext } from "./CleaningContext";
 import { MemberContext } from "./MemberContext";
 
@@ -451,18 +455,27 @@ export function CleaningProvider({ children }: CleaningProviderProps) {
       },
     );
 
+    // Never automatically delete a payment that was already paid.
+    assertNoPaidLegacyPayments(
+      oldPaymentsThisMonth.map((paymentDocument) => ({
+        paid: paymentDocument.data().paid,
+      })),
+    );
+
     const batch = writeBatch(db);
 
     batch.update(cleaningDoc, cleaningData);
 
     if (monthlyPaymentSnapshot.exists()) {
-      batch.update(monthlyPaymentDoc, {
-        amountCharged: monthlyRate,
-
-        actualHours,
-
-        helperPayout,
-      });
+      batch.update(
+        monthlyPaymentDoc,
+        getMonthlyInvoiceUpdate(
+          monthlyPaymentSnapshot.data(),
+          monthlyRate,
+          actualHours,
+          helperPayout,
+        ),
+      );
 
       oldPaymentsThisMonth.forEach((paymentDocument) => {
         batch.delete(paymentDocument.ref);

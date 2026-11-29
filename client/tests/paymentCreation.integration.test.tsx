@@ -312,3 +312,102 @@ test("helper percentage changes update without refreshing", async () => {
     await helperRef.update({ payoutPercentage: 35 });
   }
 });
+
+test("paid monthly invoice stays paid when another cleaning is completed", async () => {
+  const { clientId, visits } = await seed(
+    "Fixed Monthly",
+    (id) => [
+      makeCleaning(id, "2026-11-08", ["helper-a"]),
+      makeCleaning(id, "2026-11-22", ["helper-b"]),
+    ],
+  );
+
+  const paymentRef = adminDb.doc(
+    `${businessPath}/payments/monthly_${clientId}_2026-11`,
+  );
+  createdPaths.add(paymentRef.path);
+
+  await completeCleaning(visits[0]);
+
+  expect((await paymentRef.get()).data()?.helperPayout).toBe(70);
+
+  await paymentRef.update({
+    paid: true,
+    paidDate: "2026-11-15",
+    amountCharged: 775,
+    notes: "Manual paid amount",
+  });
+
+  await completeCleaning(visits[1]);
+
+  const payment = (await paymentRef.get()).data();
+
+  expect(payment?.paid).toBe(true);
+  expect(payment?.paidDate).toBe("2026-11-15");
+  expect(payment?.amountCharged).toBe(775);
+  expect(payment?.notes).toBe("Manual paid amount");
+  expect(payment?.helperPayout).toBe(110);
+  expect(payment?.actualHours).toBe(6);
+
+  const payments = await adminDb
+    .collection(`${businessPath}/payments`)
+    .where("clientId", "==", clientId)
+    .get();
+
+  expect(payments.size).toBe(1);
+
+  const secondCleaning = await adminDb.doc(
+    `${businessPath}/cleanings/${visits[1].firestoreId}`,
+  ).get();
+
+  expect(secondCleaning.data()?.status).toBe("Completed");
+});
+
+test("paid legacy payment is preserved during monthly consolidation", async () => {
+  const { clientId, visits } = await seed(
+    "Fixed Monthly",
+    (id) => [
+      makeCleaning(id, "2026-11-05", ["helper-a"], "Completed"),
+      makeCleaning(id, "2026-11-26", ["helper-b"]),
+    ],
+  );
+
+  const legacyRef = adminDb.doc(
+    `${businessPath}/payments/legacy_${clientId}`,
+  );
+
+  const monthlyRef = adminDb.doc(
+    `${businessPath}/payments/monthly_${clientId}_2026-11`,
+  );
+
+  createdPaths.add(legacyRef.path);
+  createdPaths.add(monthlyRef.path);
+
+  const legacyPayment = {
+    cleaningId: visits[0].firestoreId,
+    clientId,
+    clientName: "Integration Test Client",
+    cleaningDate: "2026-11-05",
+    amountCharged: 200,
+    actualHours: 3,
+    helperPayout: 70,
+    paid: true,
+    paidDate: "2026-11-15",
+    notes: "Historical paid record",
+  };
+
+  await legacyRef.set(legacyPayment);
+
+  await expect(
+    completeCleaning(visits[1]),
+  ).rejects.toThrow(/Paid older payments exist/);
+
+  expect((await legacyRef.get()).data()).toEqual(legacyPayment);
+  expect((await monthlyRef.get()).exists).toBe(false);
+
+  const secondCleaning = await adminDb.doc(
+    `${businessPath}/cleanings/${visits[1].firestoreId}`,
+  ).get();
+
+  expect(secondCleaning.data()?.status).toBe("Scheduled");
+});
