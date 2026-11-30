@@ -357,7 +357,6 @@ function Finances() {
         </p>
       </div>
       <BillingReviewAlerts />
-      <HelperPaySettings />
       {/* Filters */}
       <section className="rounded-2xl border border-[var(--border-soft)] bg-white p-4 shadow-sm">
         <div className="grid gap-4 sm:grid-cols-2">
@@ -411,84 +410,103 @@ function Finances() {
         </div>
       </section>
 
-      {/* Main snapshot */}
+      {/* Take-home comes first: paid invoices only, after helper costs. */}
+      <section aria-labelledby="pocketed-heading">
+        <div className="grid gap-3 lg:grid-cols-3">
+          <div className="rounded-2xl bg-[var(--blue-dark)] p-6 text-white shadow-md sm:p-8 lg:col-span-2">
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <h2
+                  id="pocketed-heading"
+                  className="text-base font-bold uppercase tracking-wide"
+                >
+                  What I Pocketed
+                </h2>
+                <p className="mt-1 text-sm text-white/80">
+                  Net on paid invoices
+                </p>
+              </div>
+              <Wallet size={24} aria-hidden="true" />
+            </div>
+
+            <p className="mt-6 text-4xl font-extrabold tracking-tight tabular-nums sm:text-5xl">
+              {formatCurrency(netOnPaidInvoices)}
+            </p>
+            <p className="mt-3 max-w-xl text-sm leading-relaxed text-white/80">
+              Based on invoices marked paid, after recorded helper costs.
+              Actual bank deposits and family transfers may differ.
+            </p>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3 lg:grid-cols-1">
+            <MetricCard
+              label="Still Unpaid"
+              value={formatCurrency(unpaidBalance)}
+              note="Invoices not marked paid"
+              icon={AlertCircle}
+            />
+            <MetricCard
+              label="Paid by Clients"
+              value={formatCurrency(cashReceived)}
+              note="By paid date, before helper costs"
+              icon={ReceiptText}
+            />
+          </div>
+        </div>
+      </section>
+
+      {/* Supporting billing totals. Keep them visible but secondary. */}
       <section>
         <div className="mb-4">
           <h2 className="text-xl font-bold text-[var(--charcoal)]">
-            Financial Snapshot
+            Financial Details
           </h2>
-
           <p className="mt-1 text-sm text-[var(--muted)]">
-            Actual payment records for your selected filters.
+            Invoices for the selected period, including unpaid amounts.
           </p>
         </div>
 
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <div className="grid gap-3 sm:grid-cols-3">
           <MetricCard
             label="Net Billed"
             value={formatCurrency(netEarnings)}
             note="Includes unpaid invoices; after helper costs"
             icon={Wallet}
           />
-
           <MetricCard
             label="Gross Billed"
             value={formatCurrency(grossRevenue)}
             note="Total charged to clients"
             icon={DollarSign}
           />
-
           <MetricCard
             label="Helper Costs"
             value={formatCurrency(helperPayouts)}
             note="Recorded helper payouts"
             icon={Banknote}
           />
-
-          <MetricCard
-            label="Unpaid Invoices"
-            value={formatCurrency(unpaidBalance)}
-            note="Not marked paid yet"
-            icon={AlertCircle}
-          />
         </div>
       </section>
 
-      {/* Performance */}
+      {/* Work metrics remain available without competing with take-home. */}
       <section>
         <div className="mb-4">
           <h2 className="text-xl font-bold text-[var(--charcoal)]">
             Performance
           </h2>
         </div>
-
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          <MetricCard
-            label="Net on Paid Invoices"
-            value={formatCurrency(netOnPaidInvoices)}
-            note="Paid invoices after recorded helper costs"
-            icon={Wallet}
-          />
-
+        <div className="grid grid-cols-2 gap-3">
           <MetricCard
             label="Hours Worked"
             value={formatHours(hoursWorked)}
             note="Actual hours"
             icon={Clock}
           />
-
           <MetricCard
             label="Average Billed / Hour"
             value={`${formatCurrency(averageHourly)}/hr`}
             note="Includes unpaid invoices"
             icon={TrendingUp}
-          />
-
-          <MetricCard
-            label="Payments Marked Paid"
-            value={formatCurrency(cashReceived)}
-            note="By paid date; before helper costs"
-            icon={ReceiptText}
           />
         </div>
       </section>
@@ -547,6 +565,8 @@ function Finances() {
           )}
         </div>
       </section>
+
+      <HelperPaySettings />
 
       {/* By Client */}
       <section>
