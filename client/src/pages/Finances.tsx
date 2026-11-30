@@ -17,7 +17,10 @@ import { PaymentContext } from "../context/PaymentContext";
 import { MemberContext } from "../context/MemberContext";
 
 import type { Payment } from "../types/payment";
-import { calculateNetEarnings } from "../utils/paymentCalculations";
+import {
+  calculateNetEarnings,
+  calculateNetOnPaidInvoices,
+} from "../utils/paymentCalculations";
 import { calculateFinanceProjection } from "../utils/financeProjections";
 
 import HelperPaySettings from "../components/HelperPaySettings";
@@ -226,6 +229,8 @@ function Finances() {
     0
   );
 
+  const netOnPaidInvoices = calculateNetOnPaidInvoices(filteredPayments);
+
   const unpaidPayments = filteredPayments
     .filter((payment) => !payment.paid)
     .sort((first, second) =>
@@ -420,30 +425,30 @@ function Finances() {
 
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
           <MetricCard
-            label="Your Net"
+            label="Net Billed"
             value={formatCurrency(netEarnings)}
-            note="After helper payouts"
+            note="Includes unpaid invoices; after helper costs"
             icon={Wallet}
           />
 
           <MetricCard
-            label="Gross Revenue"
+            label="Gross Billed"
             value={formatCurrency(grossRevenue)}
-            note="Total charged"
+            note="Total charged to clients"
             icon={DollarSign}
           />
 
           <MetricCard
-            label="Helper Payouts"
+            label="Helper Costs"
             value={formatCurrency(helperPayouts)}
-            note="Paid to helpers"
+            note="Recorded helper payouts"
             icon={Banknote}
           />
 
           <MetricCard
-            label="Unpaid"
+            label="Unpaid Invoices"
             value={formatCurrency(unpaidBalance)}
-            note="Still owed to you"
+            note="Not marked paid yet"
             icon={AlertCircle}
           />
         </div>
@@ -457,7 +462,14 @@ function Finances() {
           </h2>
         </div>
 
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          <MetricCard
+            label="Net on Paid Invoices"
+            value={formatCurrency(netOnPaidInvoices)}
+            note="Paid invoices after recorded helper costs"
+            icon={Wallet}
+          />
+
           <MetricCard
             label="Hours Worked"
             value={formatHours(hoursWorked)}
@@ -466,18 +478,17 @@ function Finances() {
           />
 
           <MetricCard
-            label="Average $ / Hour"
+            label="Average Billed / Hour"
             value={`${formatCurrency(averageHourly)}/hr`}
-            note="Your net divided by hours"
+            note="Includes unpaid invoices"
             icon={TrendingUp}
           />
 
           <MetricCard
-            label="Cash Received"
+            label="Payments Marked Paid"
             value={formatCurrency(cashReceived)}
-            note="Money actually paid during this period"
+            note="By paid date; before helper costs"
             icon={ReceiptText}
-            className="col-span-2 lg:col-span-1"
           />
         </div>
       </section>
@@ -490,7 +501,7 @@ function Finances() {
           </h2>
 
           <p className="mt-1 text-sm text-[var(--muted)]">
-            Actual earnings plus future work already scheduled.
+            Net billed plus future scheduled estimates. Not money received.
           </p>
         </div>
 
@@ -498,7 +509,7 @@ function Finances() {
           <div className="grid gap-5 sm:grid-cols-3">
             <div>
               <p className="text-xs font-semibold uppercase tracking-wide text-[var(--muted)]">
-                Earned So Far
+                Net Billed So Far
               </p>
 
               <p className="mt-2 text-2xl font-bold text-[var(--charcoal)]">
@@ -520,7 +531,7 @@ function Finances() {
 
             <div>
               <p className="text-xs font-semibold uppercase tracking-wide text-[var(--blue-dark)]">
-                Expected Total
+                Expected Net Billed
               </p>
 
               <p className="mt-2 text-2xl font-bold text-[var(--blue-dark)]">
@@ -580,7 +591,7 @@ function Finances() {
                     </div>
 
                     <div>
-                      <p className="text-xs text-[var(--muted)]">Your Net</p>
+                      <p className="text-xs text-[var(--muted)]">Net Billed</p>
 
                       <p className="mt-1 font-semibold text-[var(--charcoal)]">
                         {formatCurrency(summary.net)}
