@@ -19,7 +19,6 @@ import { MemberContext } from "../context/MemberContext";
 import type { Payment } from "../types/payment";
 import {
   calculateNetEarnings,
-  calculateNetOnPaidInvoices,
 } from "../utils/paymentCalculations";
 import { calculateFinanceProjection } from "../utils/financeProjections";
 
@@ -229,8 +228,6 @@ function Finances() {
     0
   );
 
-  const netOnPaidInvoices = calculateNetOnPaidInvoices(filteredPayments);
-
   const unpaidPayments = filteredPayments
     .filter((payment) => !payment.paid)
     .sort((first, second) =>
@@ -357,7 +354,6 @@ function Finances() {
         </p>
       </div>
       <BillingReviewAlerts />
-      <HelperPaySettings />
       {/* Filters */}
       <section className="rounded-2xl border border-[var(--border-soft)] bg-white p-4 shadow-sm">
         <div className="grid gap-4 sm:grid-cols-2">
@@ -411,89 +407,88 @@ function Finances() {
         </div>
       </section>
 
-      {/* Main snapshot */}
-      <section>
-        <div className="mb-4">
-          <h2 className="text-xl font-bold text-[var(--charcoal)]">
-            Financial Snapshot
-          </h2>
-
-          <p className="mt-1 text-sm text-[var(--muted)]">
-            Actual payment records for your selected filters.
+      {/* Primary metric: billing-period net after recorded helper costs. */}
+      <section aria-labelledby="net-earned-heading" className="space-y-3">
+        <div className="rounded-3xl bg-[var(--blue-dark)] p-6 text-white shadow-md sm:p-8">
+          <div className="flex items-start justify-between gap-4">
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-widest text-white/75">
+                Your earnings
+              </p>
+              <h2 id="net-earned-heading" className="mt-1 text-xl font-bold">
+                Net Earned
+              </h2>
+            </div>
+            <Wallet size={26} aria-hidden="true" />
+          </div>
+          <p className="mt-6 text-4xl font-extrabold tracking-tight tabular-nums sm:text-5xl">
+            {formatCurrency(netEarnings)}
+          </p>
+          <p className="mt-3 text-sm leading-relaxed text-white/85">
+            Total billed for this period, after recorded helper costs.
           </p>
         </div>
+        <p className="px-1 text-xs leading-relaxed text-[var(--muted)]">
+          This is a billing-period total, not verified bank deposits.
+          Some months include three biweekly payments instead of two.
+        </p>
+      </section>
 
+      {/* Essential numbers, without competing duplicate income totals. */}
+      <section aria-labelledby="finance-glance-heading">
+        <h2 id="finance-glance-heading" className="mb-4 text-xl font-bold text-[var(--charcoal)]">
+          At a Glance
+        </h2>
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          <MetricCard
-            label="Net Billed"
-            value={formatCurrency(netEarnings)}
-            note="Includes unpaid invoices; after helper costs"
-            icon={Wallet}
-          />
-
           <MetricCard
             label="Gross Billed"
             value={formatCurrency(grossRevenue)}
-            note="Total charged to clients"
+            note="Before helper costs"
             icon={DollarSign}
           />
-
           <MetricCard
             label="Helper Costs"
             value={formatCurrency(helperPayouts)}
-            note="Recorded helper payouts"
+            note="Recorded payouts"
             icon={Banknote}
           />
-
           <MetricCard
-            label="Unpaid Invoices"
+            label="Still Unpaid"
             value={formatCurrency(unpaidBalance)}
-            note="Not marked paid yet"
+            note="Invoices not marked paid"
             icon={AlertCircle}
+          />
+          <MetricCard
+            label="Hours Worked"
+            value={formatHours(hoursWorked)}
+            note="Recorded work hours"
+            icon={Clock}
           />
         </div>
       </section>
 
-      {/* Performance */}
-      <section>
-        <div className="mb-4">
-          <h2 className="text-xl font-bold text-[var(--charcoal)]">
-            Performance
-          </h2>
-        </div>
-
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          <MetricCard
-            label="Net on Paid Invoices"
-            value={formatCurrency(netOnPaidInvoices)}
-            note="Paid invoices after recorded helper costs"
-            icon={Wallet}
-          />
-
-          <MetricCard
-            label="Hours Worked"
-            value={formatHours(hoursWorked)}
-            note="Actual hours"
-            icon={Clock}
-          />
-
-          <MetricCard
-            label="Average Billed / Hour"
-            value={`${formatCurrency(averageHourly)}/hr`}
-            note="Includes unpaid invoices"
-            icon={TrendingUp}
-          />
-
+      {/* Less-used performance metrics are still accessible on demand. */}
+      <details className="rounded-2xl border border-[var(--border-soft)] bg-white p-4 shadow-sm">
+        <summary className="cursor-pointer text-sm font-semibold text-[var(--blue-dark)]">
+          More financial details
+        </summary>
+        <div className="mt-4 grid gap-3 sm:grid-cols-2">
           <MetricCard
             label="Payments Marked Paid"
             value={formatCurrency(cashReceived)}
             note="By paid date; before helper costs"
             icon={ReceiptText}
           />
+          <MetricCard
+            label="Average Earned / Hour"
+            value={`${formatCurrency(averageHourly)}/hr`}
+            note="Net billed divided by recorded work hours"
+            icon={TrendingUp}
+          />
         </div>
-      </section>
+      </details>
 
-      {/* Outlook */}
+            {/* Outlook */}
       <section>
         <div className="mb-4">
           <h2 className="text-xl font-bold text-[var(--charcoal)]">
@@ -547,6 +542,8 @@ function Finances() {
           )}
         </div>
       </section>
+
+      <HelperPaySettings />
 
       {/* By Client */}
       <section>
