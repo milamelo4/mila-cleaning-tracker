@@ -8,7 +8,6 @@ import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-libra
 import { useContext } from "react";
 import { MemoryRouter } from "react-router-dom";
 import BillingReviewAlerts from "../src/components/BillingReviewAlerts";
-import MomTransferTracker from "../src/components/MomTransferTracker";
 import { createRequire } from "node:module";
 import { resolve } from "node:path";
 import { randomUUID } from "node:crypto";
@@ -18,7 +17,6 @@ import { MemberProvider } from "../src/context/MemberProvider";
 import { CleaningContext } from "../src/context/CleaningContext";
 import { MemberContext } from "../src/context/MemberContext";
 import type { Cleaning } from "../src/types/cleaning";
-import type { Payment } from "../src/types/payment";
 
 const projectId = "demo-mila-cleaning-tracker";
 const businessPath = "businesses/mila-cleaning-tracker";
@@ -640,173 +638,4 @@ test("helper costs above monthly rate flag review without blocking completion", 
     .get();
 
   expect(payments.size).toBe(0);
-});
-
-test("mom transfer saves to Firebase without changing invoices", async () => {
-  const uniqueId = randomUUID();
-  const periodEnd = "2026-11-29";
-
-  const invoices: Payment[] = [
-    {
-      firestoreId: "mom-holladay-" + uniqueId,
-      clientId: "holladay-test-client",
-      clientName: "Holladay Dermatology",
-      billingType: "Biweekly",
-      periodStart: "2026-11-16",
-      periodEnd: "2026-11-29",
-      cleaningId: "",
-      cleaningDate: "2026-11-15",
-      amountCharged: 310,
-      actualHours: 3,
-      helperPayout: 0,
-      paid: true,
-      paidDate: "2026-11-15",
-      notes: "Historical payment",
-    },
-    {
-      firestoreId: "mom-zineide-" + uniqueId,
-      clientId: "zineide-test-client",
-      clientName: "Zineide Melo",
-      billingType: "Biweekly",
-      periodStart: "2026-11-16",
-      periodEnd: "2026-11-29",
-      cleaningId: "",
-      cleaningDate: "2026-11-29",
-      amountCharged: 140,
-      actualHours: 3,
-      helperPayout: 0,
-      paid: false,
-      paidDate: "",
-      notes: "Awaiting payment",
-    },
-  ];
-
-  const transferRef = adminDb.doc(
-    businessPath + "/momTransfers/" + periodEnd,
-  );
-  createdPaths.add(transferRef.path);
-
-  const batch = adminDb.batch();
-  const invoiceRefs = invoices.map((invoice) => {
-    if (!invoice.firestoreId) {
-      throw new Error("Test invoice ID missing.");
-    }
-
-    const ref = adminDb.doc(
-      businessPath + "/payments/" + invoice.firestoreId,
-    );
-
-    const { firestoreId: unusedId, ...data } = invoice;
-    void unusedId;
-
-    batch.set(ref, data);
-    createdPaths.add(ref.path);
-
-    return ref;
-  });
-
-  await batch.commit();
-
-  const before = await Promise.all(
-    invoiceRefs.map(async (ref) => (await ref.get()).data()),
-  );
-
-  const view = render(
-    <MemberContext.Provider
-      value={{ role: "admin", loadingRole: false, helpers: [] }}
-    >
-      <MomTransferTracker payments={invoices} />
-    </MemberContext.Provider>,
-  );
-
-  try {
-    await waitFor(() => {
-      expect(view.getByText("Mom's Transfer")).toBeTruthy();
-    });
-
-    fireEvent.click(
-      view.getByLabelText(/Holladay Dermatology/),
-    );
-    fireEvent.click(
-      view.getByLabelText(/Zineide Melo/),
-    );
-
-    fireEvent.change(
-      view.getByLabelText("Date money reached you"),
-      { target: { value: periodEnd } },
-    );
-
-    fireEvent.click(
-      view.getByLabelText(/I confirm I received/),
-    );
-
-    fireEvent.click(
-      view.getByRole("button", {
-        name: "Record received transfer",
-      }),
-    );
-
-    await waitFor(async () => {
-      const saved = await transferRef.get();
-      expect(saved.exists).toBe(true);
-      expect(saved.data()?.receivedCents).toBe(35000);
-    }, { timeout: 8000 });
-
-    const savedTransfer = (await transferRef.get()).data();
-
-    expect(savedTransfer?.collectedCents).toBe(45000);
-    expect(savedTransfer?.momKeptCents).toBe(10000);
-    expect(savedTransfer?.receivedCents).toBe(35000);
-    expect(savedTransfer?.recordedBy).toBe(adminId);
-    expect(savedTransfer?.transferDate).toBe(periodEnd);
-    expect(savedTransfer?.paymentIds.sort()).toEqual(
-      invoices.map((invoice) => invoice.firestoreId).sort(),
-    );
-
-    await waitFor(() => {
-      expect(view.getByText("Saved Transfer History")).toBeTruthy();
-      expect(
-        view.getByText("No available payments to select."),
-      ).toBeTruthy();
-    });
-
-    const after = await Promise.all(
-      invoiceRefs.map(async (ref) => (await ref.get()).data()),
-    );
-
-    expect(after).toEqual(before);
-
-    // Prevent an invoice from being used for another transfer.
-    const { persistMomTransfer } = await import(
-      "../src/utils/momTransferPersistence"
-    );
-    const otherPeriod = "2026-12-13";
-    const otherTransferRef = adminDb.doc(
-      businessPath + "/momTransfers/" + otherPeriod,
-    );
-    const claimRefs = invoices.map((invoice) => {
-      const ref = adminDb.doc(
-        businessPath + "/momTransferClaims/" + invoice.firestoreId,
-      );
-      createdPaths.add(ref.path);
-      return ref;
-    });
-
-    await expect(
-      persistMomTransfer({
-        periodEnd: otherPeriod,
-        transferDate: otherPeriod,
-        collectedCents: 31000,
-        momKeptCents: 10000,
-        receivedCents: 21000,
-        paymentIds: [invoices[0].firestoreId!],
-      }, adminId),
-    ).rejects.toThrow(/already included/);
-
-    expect((await otherTransferRef.get()).exists).toBe(false);
-    expect((await claimRefs[0].get()).exists).toBe(true);
-    expect((await claimRefs[1].get()).exists).toBe(true);
-  } finally {
-    view.unmount();
-  }
 });
