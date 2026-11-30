@@ -70,9 +70,9 @@ test("records a confirmed transfer without modifying invoices", async () => {
   fireEvent.click(screen.getByLabelText(/Holladay Dermatology/));
   fireEvent.click(screen.getByLabelText(/Zineide Melo/));
 
-  fireEvent.change(screen.getByLabelText("Transfer period end"), {
-    target: { value: "2026-11-29" },
-  });
+  expect(
+    (screen.getByLabelText("Two-week period ending") as HTMLSelectElement).value,
+  ).toBe("2026-11-29");
 
   fireEvent.click(
     screen.getByLabelText(/I confirm I received/),
@@ -114,4 +114,33 @@ test("does not offer payments already included in saved transfers", () => {
 
   expect(screen.getByText("No available payments to select.")).toBeTruthy();
   expect(screen.getByText("Saved Transfer History")).toBeTruthy();
+});
+
+test("only shows invoices in the latest two-week period", () => {
+  const oldInvoice = payment("older", "Holladay Dermatology", 310);
+  oldInvoice.periodStart = "2026-11-02";
+  oldInvoice.periodEnd = "2026-11-15";
+
+  render(
+    <MomTransferCalculator
+      payments={[
+        oldInvoice,
+        payment("current", "Zineide Melo", 140),
+      ]}
+    />,
+  );
+
+  expect(
+    (screen.getByLabelText("Two-week period ending") as HTMLSelectElement).value,
+  ).toBe("2026-11-29");
+
+  expect(screen.getByLabelText(/Zineide Melo/)).toBeTruthy();
+  expect(screen.queryByLabelText(/Holladay Dermatology/)).toBeNull();
+
+  fireEvent.change(screen.getByLabelText("Two-week period ending"), {
+    target: { value: "2026-11-15" },
+  });
+
+  expect(screen.getByLabelText(/Holladay Dermatology/)).toBeTruthy();
+  expect(screen.queryByLabelText(/Zineide Melo/)).toBeNull();
 });

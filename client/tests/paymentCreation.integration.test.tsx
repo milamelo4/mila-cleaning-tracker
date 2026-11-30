@@ -651,7 +651,9 @@ test("mom transfer saves to Firebase without changing invoices", async () => {
       firestoreId: "mom-holladay-" + uniqueId,
       clientId: "holladay-test-client",
       clientName: "Holladay Dermatology",
-      billingType: "Per Cleaning",
+      billingType: "Biweekly",
+      periodStart: "2026-11-16",
+      periodEnd: "2026-11-29",
       cleaningId: "",
       cleaningDate: "2026-11-15",
       amountCharged: 310,
@@ -665,7 +667,9 @@ test("mom transfer saves to Firebase without changing invoices", async () => {
       firestoreId: "mom-zineide-" + uniqueId,
       clientId: "zineide-test-client",
       clientName: "Zineide Melo",
-      billingType: "Per Cleaning",
+      billingType: "Biweekly",
+      periodStart: "2026-11-16",
+      periodEnd: "2026-11-29",
       cleaningId: "",
       cleaningDate: "2026-11-29",
       amountCharged: 140,
@@ -728,11 +732,6 @@ test("mom transfer saves to Firebase without changing invoices", async () => {
     );
 
     fireEvent.change(
-      view.getByLabelText("Transfer period end"),
-      { target: { value: periodEnd } },
-    );
-
-    fireEvent.change(
       view.getByLabelText("Date money reached you"),
       { target: { value: periodEnd } },
     );
@@ -779,7 +778,7 @@ test("mom transfer saves to Firebase without changing invoices", async () => {
 
     // Prevent an invoice from being used for another transfer.
     const { persistMomTransfer } = await import(
-      "../src/components/MomTransferTracker"
+      "../src/utils/momTransferPersistence"
     );
     const otherPeriod = "2026-12-13";
     const otherTransferRef = adminDb.doc(

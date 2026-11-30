@@ -51,13 +51,41 @@ export default function MomTransferCalculator({
     transfers.flatMap((transfer) => transfer.paymentIds),
   );
 
-  const availablePayments = payments.filter(
-    (payment) =>
-      Boolean(payment.firestoreId) &&
-      !recordedPaymentIds.has(payment.firestoreId ?? "") &&
-      Number.isFinite(payment.amountCharged) &&
-      payment.amountCharged > 0,
-  );
+  // Offer the most recent unrecorded biweekly period first.
+  // When payments load asynchronously, the default updates automatically.
+  const periodEnds = [...new Set(
+    payments
+      .filter(
+        (payment) =>
+          payment.billingType === "Biweekly" &&
+          /^\d{4}-\d{2}-\d{2}$/.test(payment.periodEnd ?? ""),
+      )
+      .map((payment) => payment.periodEnd as string),
+  )].sort((a, b) => b.localeCompare(a));
+
+  const suggestedPeriodEnd =
+    periodEnds.find((end) =>
+      payments.some(
+        (payment) =>
+          payment.periodEnd === end &&
+          Boolean(payment.firestoreId) &&
+          !recordedPaymentIds.has(payment.firestoreId ?? ""),
+      ),
+    ) ?? periodEnds[0] ?? "";
+
+  const activePeriodEnd = periodEnd || suggestedPeriodEnd;
+
+  const availablePayments = payments
+    .filter(
+      (payment) =>
+        payment.billingType === "Biweekly" &&
+        payment.periodEnd === activePeriodEnd &&
+        Boolean(payment.firestoreId) &&
+        !recordedPaymentIds.has(payment.firestoreId ?? "") &&
+        Number.isFinite(payment.amountCharged) &&
+        payment.amountCharged > 0,
+    )
+    .sort((a, b) => a.clientName.localeCompare(b.clientName));
 
   const selected = availablePayments.filter((payment) =>
     selectedIds.includes(payment.firestoreId ?? ""),
@@ -95,7 +123,7 @@ export default function MomTransferCalculator({
     new Date(value).toISOString().slice(0, 10) === value;
 
   const alreadyRecorded = transfers.some(
-    (transfer) => transfer.periodEnd === periodEnd,
+    (transfer) => transfer.periodEnd === activePeriodEnd,
   );
 
   const canRecord =
@@ -103,7 +131,7 @@ export default function MomTransferCalculator({
     selected.length > 0 &&
     settlement !== null &&
     confirmed &&
-    validDate(periodEnd) &&
+    validDate(activePeriodEnd) &&
     validDate(transferDate) &&
     !alreadyRecorded &&
     !saving;
@@ -116,7 +144,7 @@ export default function MomTransferCalculator({
 
     try {
       await onRecordTransfer({
-        periodEnd,
+        periodEnd: activePeriodEnd,
         transferDate,
         collectedCents: Math.round(collected * 100),
         momKeptCents: Math.round(settlement.keptByMom * 100),
@@ -147,9 +175,35 @@ export default function MomTransferCalculator({
       </h2>
 
       <p className="mt-2 text-sm text-[var(--muted)]">
-        Select the invoices your mom collected, whether already marked paid or not.
-        This calculates the expected transfer, not extra income.
+        Only invoices for one two-week billing period are shown.
+        Check the clients your mom collected. This is not extra income.
       </p>
+
+      <label
+        htmlFor="mom-transfer-period"
+        className="mt-4 block text-sm font-semibold"
+      >
+        Two-week period ending
+      </label>
+      <select
+        id="mom-transfer-period"
+        value={activePeriodEnd}
+        onChange={(event) => {
+          setPeriodEnd(event.target.value);
+          setSelectedIds([]);
+          setConfirmed(false);
+          setSaveError("");
+        }}
+        className="mt-2 w-full max-w-xs rounded-xl border border-[var(--border-soft)] bg-white p-3"
+      >
+        {periodEnds.length === 0 ? (
+          <option value="">No biweekly payments available</option>
+        ) : (
+          periodEnds.map((end) => (
+            <option key={end} value={end}>{end}</option>
+          ))
+        )}
+      </select>
 
       <div className="mt-4 space-y-2">
         {availablePayments.length === 0 ? (
@@ -179,9 +233,9 @@ export default function MomTransferCalculator({
                     ({payment.paid ? "Paid" : "Unpaid"})
                   </span>
                   {payment.periodEnd
-                    ? ` ? ${payment.periodEnd}`
+                    ? ` — ${payment.periodEnd}`
                     : payment.cleaningDate
-                      ? ` ? ${payment.cleaningDate}`
+                      ? ` — ${payment.cleaningDate}`
                       : ""}
                 </span>
               </span>
@@ -258,16 +312,6 @@ export default function MomTransferCalculator({
           <p className="text-sm font-semibold">
             Record a transfer only after you actually receive the money.
           </p>
-
-          <label className="block text-sm">
-            Transfer period end
-            <input
-              type="date"
-              value={periodEnd}
-              onChange={(event) => setPeriodEnd(event.target.value)}
-              className="mt-1 block rounded-lg border p-2"
-            />
-          </label>
 
           <label className="block text-sm">
             Date money reached you
