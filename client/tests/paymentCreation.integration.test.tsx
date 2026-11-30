@@ -778,7 +778,7 @@ test("mom transfer saves to Firebase without changing invoices", async () => {
 
     // Prevent an invoice from being used for another transfer.
     const { persistMomTransfer } = await import(
-      "../src/components/MomTransferTracker"
+      "../src/utils/momTransferPersistence"
     );
     const otherPeriod = "2026-12-13";
     const otherTransferRef = adminDb.doc(
