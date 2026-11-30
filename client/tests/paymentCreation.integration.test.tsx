@@ -776,6 +776,37 @@ test("mom transfer saves to Firebase without changing invoices", async () => {
     );
 
     expect(after).toEqual(before);
+
+    // Prevent an invoice from being used for another transfer.
+    const { persistMomTransfer } = await import(
+      "../src/components/MomTransferTracker"
+    );
+    const otherPeriod = "2026-12-13";
+    const otherTransferRef = adminDb.doc(
+      businessPath + "/momTransfers/" + otherPeriod,
+    );
+    const claimRefs = invoices.map((invoice) => {
+      const ref = adminDb.doc(
+        businessPath + "/momTransferClaims/" + invoice.firestoreId,
+      );
+      createdPaths.add(ref.path);
+      return ref;
+    });
+
+    await expect(
+      persistMomTransfer({
+        periodEnd: otherPeriod,
+        transferDate: otherPeriod,
+        collectedCents: 31000,
+        momKeptCents: 10000,
+        receivedCents: 21000,
+        paymentIds: [invoices[0].firestoreId!],
+      }, adminId),
+    ).rejects.toThrow(/already included/);
+
+    expect((await otherTransferRef.get()).exists).toBe(false);
+    expect((await claimRefs[0].get()).exists).toBe(true);
+    expect((await claimRefs[1].get()).exists).toBe(true);
   } finally {
     view.unmount();
   }
