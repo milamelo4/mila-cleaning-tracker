@@ -7,7 +7,6 @@ import {
   DollarSign,
   ReceiptText,
   TrendingUp,
-  Wallet,
   type LucideIcon,
 } from "lucide-react";
 
@@ -407,30 +406,25 @@ function Finances() {
         </div>
       </section>
 
-      {/* Primary metric: billing-period net after recorded helper costs. */}
-      <section aria-labelledby="net-earned-heading" className="space-y-3">
-        <div className="rounded-3xl bg-[var(--blue-dark)] p-6 text-white shadow-md sm:p-8">
-          <div className="flex items-start justify-between gap-4">
+      {/* Compact focus: net billed for the selected period, after helper costs. */}
+      <section aria-labelledby="net-earned-heading" className="space-y-2">
+        <div className="rounded-2xl bg-[var(--blue-dark)] px-5 py-4 text-white shadow-sm sm:px-6 sm:py-5">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div>
-              <p className="text-xs font-semibold uppercase tracking-widest text-white/75">
-                Your earnings
-              </p>
-              <h2 id="net-earned-heading" className="mt-1 text-xl font-bold">
+              <h2 id="net-earned-heading" className="text-base font-semibold">
                 Net Earned
               </h2>
+              <p className="mt-1 text-xs text-white/80">
+                Billed income after helper costs
+              </p>
             </div>
-            <Wallet size={26} aria-hidden="true" />
+            <p className="text-3xl font-extrabold tracking-tight tabular-nums sm:text-4xl">
+              {formatCurrency(netEarnings)}
+            </p>
           </div>
-          <p className="mt-6 text-4xl font-extrabold tracking-tight tabular-nums sm:text-5xl">
-            {formatCurrency(netEarnings)}
-          </p>
-          <p className="mt-3 text-sm leading-relaxed text-white/85">
-            Total billed for this period, after recorded helper costs.
-          </p>
         </div>
-        <p className="px-1 text-xs leading-relaxed text-[var(--muted)]">
-          This is a billing-period total, not verified bank deposits.
-          Some months include three biweekly payments instead of two.
+        <p className="px-1 text-xs text-[var(--muted)]">
+          Billing-period total, not verified bank deposits.
         </p>
       </section>
 
