@@ -172,11 +172,33 @@ test("payment rules protect generated invoices while retaining admin edits", asy
       recordedAt: webDb.serverTimestamp(),
     };
 
-    await webDb.setDoc(adminTransfer, transferData);
+    const claim = business.collection("momTransferClaims").doc("holladay");
+    const adminClaim = reference(admin, claim);
+    await denied(() => webDb.setDoc(adminClaim, {
+      periodEnd: "2026-11-29",
+      recordedBy: adminId,
+      recordedAt: webDb.serverTimestamp(),
+    }));
+
+    // Both records are created in one atomic client-side write.
+    const transferBatch = webDb.writeBatch(admin.localDb);
+    transferBatch.set(adminTransfer, transferData);
+    transferBatch.set(adminClaim, {
+      periodEnd: "2026-11-29",
+      recordedBy: adminId,
+      recordedAt: webDb.serverTimestamp(),
+    });
+    await transferBatch.commit();
     assert.equal(
       (await momTransfer.get()).data().receivedCents,
       35000
     );
+    assert.equal((await claim.get()).data().periodEnd, "2026-11-29");
+    await denied(() => webDb.updateDoc(adminClaim, {
+      periodEnd: "2026-12-13",
+    }));
+    await denied(() => webDb.deleteDoc(adminClaim));
+    await denied(() => webDb.getDoc(reference(helper, claim)));
 
     await denied(() =>
       webDb.getDoc(reference(helper, momTransfer))
@@ -209,7 +231,8 @@ test("payment rules protect generated invoices while retaining admin edits", asy
     }));
     const cleanup = db.batch();
     for (const ref of [adminMember, helperMember, client, payment, other,
-      reserved, cleaningClient, cleaning, cleaningPayment, billingReview, reviewEvent, momTransfer]) cleanup.delete(ref);
+      reserved, cleaningClient, cleaning, cleaningPayment, billingReview, reviewEvent, momTransfer,
+      business.collection("momTransferClaims").doc("holladay")]) cleanup.delete(ref);
     try {
       await cleanup.commit();
     } finally {
