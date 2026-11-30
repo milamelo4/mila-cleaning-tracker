@@ -505,6 +505,31 @@ service cloud.firestore {
           && !isBackendInvoice(resource.data);
       }
 
+      // A payment can be claimed by one transfer only. Each claim must
+      // be created atomically with the associated immutable transfer.
+      match /momTransferClaims/{paymentId} {
+        allow read: if isAdmin();
+        allow create: if isAdmin()
+          && paymentId.size() > 0
+          && paymentId.size() <= 1500
+          && request.resource.data.keys().hasAll([
+            "periodEnd", "recordedBy", "recordedAt"
+          ])
+          && request.resource.data.keys().hasOnly([
+            "periodEnd", "recordedBy", "recordedAt"
+          ])
+          && request.resource.data.periodEnd is string
+          && request.resource.data.periodEnd.matches(
+            "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+          )
+          && request.resource.data.recordedBy == request.auth.uid
+          && request.resource.data.recordedAt == request.time
+          && getAfter(
+            /databases/$(database)/documents/businesses/$(businessId)/momTransfers/$(request.resource.data.periodEnd)
+          ).data.paymentIds.hasAny([paymentId]);
+        allow update, delete: if false;
+      }
+
       match /momTransfers/{periodEnd} {
         function validTransfer(data) {
           return data.keys().hasAll([
