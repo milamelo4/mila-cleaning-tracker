@@ -22,6 +22,7 @@ import { calculateFinanceProjection } from "../utils/financeProjections";
 
 import HelperPaySettings from "../components/HelperPaySettings";
 import BillingReviewAlerts from "../components/BillingReviewAlerts";
+import MomTransferTracker from "../components/MomTransferTracker";
 
 type Period =
   | "this-month"
@@ -352,6 +353,7 @@ function Finances() {
         </p>
       </div>
       <BillingReviewAlerts />
+      <MomTransferTracker payments={payments} />
       <HelperPaySettings />
       {/* Filters */}
       <section className="rounded-2xl border border-[var(--border-soft)] bg-white p-4 shadow-sm">

@@ -43,6 +43,8 @@ test("payment rules protect generated invoices while retaining admin edits", asy
   const cleaningPayment = business.collection("payments").doc(id + "-per-payment");
   const billingReview = business.collection("billingReviews").doc(
     "monthly_" + id + "_2026-11");
+  const momTransfer = business.collection("momTransfers").doc(
+    "2026-11-29");
   const reviewEvent = billingReview.collection("events").doc(id + "-resolution");
   const original = {
     cleaningId: "", cleaningDate: "", clientId: id,
@@ -158,6 +160,47 @@ test("payment rules protect generated invoices while retaining admin edits", asy
     assert.equal((await billingReview.get()).data().status, "Open");
     assert.equal((await reviewEvent.get()).exists, true);
     console.log("PASS: Billing reviews are admin-only");
+    const adminTransfer = reference(admin, momTransfer);
+    const transferData = {
+      periodEnd: "2026-11-29",
+      collectedCents: 45000,
+      momKeptCents: 10000,
+      receivedCents: 35000,
+      paymentIds: ["holladay", "zineide"],
+      transferDate: "2026-11-29",
+      recordedBy: adminId,
+      recordedAt: webDb.serverTimestamp(),
+    };
+
+    await webDb.setDoc(adminTransfer, transferData);
+    assert.equal(
+      (await momTransfer.get()).data().receivedCents,
+      35000
+    );
+
+    await denied(() =>
+      webDb.getDoc(reference(helper, momTransfer))
+    );
+
+    await denied(() =>
+      webDb.setDoc(
+        reference(helper, business.collection('momTransfers')
+          .doc("2026-12-13")),
+        {...transferData, periodEnd: '2026-12-13'}
+      )
+    );
+
+    await denied(() =>
+      webDb.setDoc(adminTransfer, transferData)
+    );
+
+    await denied(() =>
+      webDb.updateDoc(adminTransfer, {receivedCents: 36000})
+    );
+
+    await denied(() => webDb.deleteDoc(adminTransfer));
+
+    console.log("PASS: Mom transfers are private and immutable");
     console.log("PASS: Ordinary per-cleaning payment flow is unchanged");
   } finally {
     await Promise.allSettled([admin, helper].map(async ({localApp, localDb}) => {
@@ -166,7 +209,7 @@ test("payment rules protect generated invoices while retaining admin edits", asy
     }));
     const cleanup = db.batch();
     for (const ref of [adminMember, helperMember, client, payment, other,
-      reserved, cleaningClient, cleaning, cleaningPayment, billingReview, reviewEvent]) cleanup.delete(ref);
+      reserved, cleaningClient, cleaning, cleaningPayment, billingReview, reviewEvent, momTransfer]) cleanup.delete(ref);
     try {
       await cleanup.commit();
     } finally {

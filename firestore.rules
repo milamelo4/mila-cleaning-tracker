@@ -505,6 +505,47 @@ service cloud.firestore {
           && !isBackendInvoice(resource.data);
       }
 
+      match /momTransfers/{periodEnd} {
+        function validTransfer(data) {
+          return data.keys().hasAll([
+              "periodEnd", "collectedCents", "momKeptCents",
+              "receivedCents", "paymentIds", "transferDate",
+              "recordedBy", "recordedAt"
+            ])
+            && data.keys().hasOnly([
+              "periodEnd", "collectedCents", "momKeptCents",
+              "receivedCents", "paymentIds", "transferDate",
+              "recordedBy", "recordedAt"
+            ])
+            && data.periodEnd == periodEnd
+            && data.periodEnd.matches(
+              "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+            )
+            && data.transferDate is string
+            && data.transferDate.matches(
+              "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+            )
+            && data.collectedCents is int
+            && data.collectedCents > 0
+            && data.collectedCents <= 5000000
+            && data.momKeptCents is int
+            && data.momKeptCents >= 0
+            && data.receivedCents is int
+            && data.receivedCents >= 0
+            && data.collectedCents ==
+              data.momKeptCents + data.receivedCents
+            && data.paymentIds is list
+            && data.paymentIds.size() >= 1
+            && data.paymentIds.size() <= 20
+            && data.recordedBy == request.auth.uid
+            && data.recordedAt == request.time;
+        }
+
+        allow read: if isAdmin();
+        allow create: if isAdmin()
+          && validTransfer(request.resource.data);
+        allow update, delete: if false;
+      }
       match /billingReviews/{reviewId} {
         function validReview(data) {
           return data.keys().hasAll([
