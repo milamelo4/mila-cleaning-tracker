@@ -82,7 +82,7 @@ const getPaymentDateLabel = (payment: Payment) => {
   ) {
     return `Biweekly period ${formatDate(
       payment.periodStart
-    )} â€“ ${formatDate(payment.periodEnd)}`;
+    )}  -  ${formatDate(payment.periodEnd)}`;
   }
 
   if (payment.cleaningDate) {
