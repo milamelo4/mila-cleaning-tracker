@@ -5,6 +5,31 @@
   return Math.max(amountCharged - helperPayout, 0);
 };
 
+/**
+ * Net value of invoices marked paid in the selected billing period.
+ * This is not verified cash deposited in a bank account.
+ * Helper amounts are recorded costs, not necessarily paid yet.
+ */
+export function calculateNetOnPaidInvoices(
+  payments: readonly {
+    paid: boolean;
+    amountCharged: number;
+    helperPayout: number;
+  }[],
+): number {
+  const totalCents = payments.reduce((total, payment) => {
+    if (!payment.paid) {
+      return total;
+    }
+
+    return total + Math.round(
+      calculateNetEarnings(payment.amountCharged, payment.helperPayout) * 100,
+    );
+  }, 0);
+
+  return totalCents / 100;
+}
+
 export const calculateHourlyRate = (
   amountCharged: number,
   helperPayout: number,
