@@ -133,9 +133,11 @@ describe("work-date earnings", () => {
       helpers: [],
       matchesPeriod: (date) => date.startsWith("2026-11-"),
       matchesClient: () => true,
+      today: "2026-12-01",
     });
     expect(result.entries.map((row) => row.id)).toEqual(["nov"]);
     expect(result.totalNet).toBe(125);
+    expect(result.unconfirmedCount).toBe(1);
   });
 
   it("uses an individual cleaning's recorded invoice values when present", () => {
