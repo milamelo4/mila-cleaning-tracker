@@ -18,6 +18,7 @@ import { MemberContext } from "../context/MemberContext";
 import type { Payment } from "../types/payment";
 import {
   calculateNetEarnings,
+  calculateNetOnPaidInvoices,
 } from "../utils/paymentCalculations";
 import { calculateFinanceProjection } from "../utils/financeProjections";
 
@@ -249,21 +250,23 @@ function Finances() {
     hoursWorked > 0 ? netEarnings / hoursWorked : 0;
 
   /*
-   * Cash received is based on the date the client actually paid,
-   * not the cleaning date.
+   * Paid income uses the actual paid date, not the billing-period end.
+   * An unpaid invoice never contributes to the main income figure.
    */
-  const cashReceived = payments
-    .filter(
-      (payment) =>
-        payment.paid &&
-        payment.paidDate &&
-        matchesPeriod(payment.paidDate) &&
-        matchesClient(payment.clientId)
-    )
-    .reduce(
-      (total, payment) => total + payment.amountCharged,
-      0
-    );
+  const paidPaymentsInPeriod = payments.filter(
+    (payment) =>
+      payment.paid &&
+      Boolean(payment.paidDate) &&
+      matchesPeriod(payment.paidDate) &&
+      matchesClient(payment.clientId)
+  );
+
+  const netPaidIncome = calculateNetOnPaidInvoices(paidPaymentsInPeriod);
+
+  const cashReceived = paidPaymentsInPeriod.reduce(
+    (total, payment) => total + payment.amountCharged,
+    0
+  );
 
 
   const {
@@ -406,25 +409,25 @@ function Finances() {
         </div>
       </section>
 
-      {/* Compact focus: net billed for the selected period, after helper costs. */}
+      {/* Primary metric: recorded payments received in the selected month. */}
       <section aria-labelledby="net-earned-heading" className="space-y-2">
         <div className="rounded-2xl bg-[var(--blue-dark)] px-5 py-4 text-white shadow-sm sm:px-6 sm:py-5">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <h2 id="net-earned-heading" className="text-base font-semibold">
-                Net Earned
+                Paid Income
               </h2>
               <p className="mt-1 text-xs text-white/80">
-                Billed income after helper costs
+                Payments marked paid, after helper costs
               </p>
             </div>
             <p className="text-3xl font-extrabold tracking-tight tabular-nums sm:text-4xl">
-              {formatCurrency(netEarnings)}
+              {formatCurrency(netPaidIncome)}
             </p>
           </div>
         </div>
         <p className="px-1 text-xs text-[var(--muted)]">
-          Billing-period total, not verified bank deposits.
+          By payment date. Based on records marked paid, not verified bank deposits.
         </p>
       </section>
 
@@ -466,7 +469,13 @@ function Finances() {
         <summary className="cursor-pointer text-sm font-semibold text-[var(--blue-dark)]">
           More financial details
         </summary>
-        <div className="mt-4 grid gap-3 sm:grid-cols-2">
+        <div className="mt-4 grid gap-3 sm:grid-cols-3">
+          <MetricCard
+            label="Net Billed"
+            value={formatCurrency(netEarnings)}
+            note="Includes unpaid invoices in the billing period"
+            icon={DollarSign}
+          />
           <MetricCard
             label="Payments Marked Paid"
             value={formatCurrency(cashReceived)}
@@ -482,7 +491,7 @@ function Finances() {
         </div>
       </details>
 
-            {/* Outlook */}
+      {/* Outlook */}
       <section>
         <div className="mb-4">
           <h2 className="text-xl font-bold text-[var(--charcoal)]">
