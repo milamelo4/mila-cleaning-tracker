@@ -7,6 +7,12 @@ import { calculateNetEarnings } from "./paymentCalculations";
 type Source = "linked-cleanings" | "cleaning-date" | "billing-period" | "unknown";
 type Timing = "earlier" | "current" | "later" | "mixed" | "unknown";
 
+export type ReconciliationClientAmount = {
+  clientId: string;
+  clientName: string;
+  amount: number;
+};
+
 export type PaymentReconciliationRow = {
   id: string;
   clientName: string;
@@ -32,6 +38,34 @@ type ReconciliationInput = {
 
 const toCents = (value: number) => Math.round(value * 100);
 const toMoney = (value: number) => value / 100;
+
+type ClientCents = { clientName: string; cents: number };
+
+const addClientAmount = (
+  totals: Map<string, ClientCents>,
+  clientId: string,
+  clientName: string,
+  amountCents: number,
+) => {
+  const existing = totals.get(clientId);
+  totals.set(clientId, {
+    clientName: clientName || existing?.clientName || "Unknown client",
+    cents: (existing?.cents ?? 0) + amountCents,
+  });
+};
+
+const sortedClientAmounts = (
+  totals: ReadonlyMap<string, ClientCents>,
+): ReconciliationClientAmount[] =>
+  [...totals.entries()]
+    .map(([clientId, total]) => ({
+      clientId,
+      clientName: total.clientName,
+      amount: toMoney(total.cents),
+    }))
+    .sort((first, second) =>
+      second.amount - first.amount ||
+      first.clientName.localeCompare(second.clientName));
 const dateKey = (year: number, month: number) =>
   String(year) + "-" + String(month).padStart(2, "0") + "-01";
 const isDate = (value: string) =>
@@ -149,6 +183,9 @@ export function reconcilePaidWork({
   let mixedPaidCents = 0;
   let laterPaidCents = 0;
 
+  const earlierPaidByClientCents = new Map<string, ClientCents>();
+  const notPaidWorkByClientCents = new Map<string, ClientCents>();
+
   const rows: PaymentReconciliationRow[] = [];
   for (const [index, payment] of payments.entries()) {
     if (!payment.paid || !inRange(payment.paidDate) ||
@@ -208,7 +245,15 @@ export function reconcilePaidWork({
       if (timing !== "unknown") source = "billing-period";
     }
 
-    if (timing === "earlier") earlierPaidCents += netCents;
+    if (timing === "earlier") {
+      earlierPaidCents += netCents;
+      addClientAmount(
+        earlierPaidByClientCents,
+        payment.clientId,
+        payment.clientName,
+        netCents,
+      );
+    }
     if (timing === "unknown") unknownPaidCents += netCents;
     if (timing === "mixed") mixedPaidCents += netCents;
     if (timing === "later") laterPaidCents += netCents;
@@ -252,7 +297,14 @@ export function reconcilePaidWork({
     }
     if (!linked[0].paid || !inRange(linked[0].paidDate)) {
       // Work-date value, not necessarily the later invoice amount.
-      notPaidWorkCents += toCents(entry.net);
+      const amountCents = toCents(entry.net);
+      notPaidWorkCents += amountCents;
+      addClientAmount(
+        notPaidWorkByClientCents,
+        cleaning.clientId,
+        entry.clientName,
+        amountCents,
+      );
     }
   }
 
@@ -268,7 +320,9 @@ export function reconcilePaidWork({
     workEarnings: toMoney(workCents),
     difference: toMoney(differenceCents),
     earlierPaid: toMoney(earlierPaidCents),
+    earlierPaidByClient: sortedClientAmounts(earlierPaidByClientCents),
     notPaidWork: toMoney(notPaidWorkCents),
+    notPaidWorkByClient: sortedClientAmounts(notPaidWorkByClientCents),
     remaining: toMoney(remainingCents),
     unknownPaid: toMoney(unknownPaidCents),
     mixedPaid: toMoney(mixedPaidCents),
