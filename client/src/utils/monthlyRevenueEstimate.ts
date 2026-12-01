@@ -43,3 +43,14 @@ export function getAverageMonthlyGross(client: RevenueInput): number {
       return 0;
   }
 }
+
+/**
+ * Annualized recurring revenue at the client's currently saved billing rate.
+ * Biweekly monthly average is already based on 26 cycles/year, not 24.
+ * This is not an amount received in any particular calendar year.
+ * Payments and helper costs are not read or modified.
+ */
+export function getAnnualGrossEstimate(client: RevenueInput): number {
+  const monthlyAverage = getAverageMonthlyGross(client);
+  return Math.round((monthlyAverage * 12 + Number.EPSILON) * 100) / 100;
+}
