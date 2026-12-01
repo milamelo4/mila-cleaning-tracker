@@ -1,5 +1,4 @@
 ﻿import { useContext, useState } from "react";
-import { Link } from "react-router-dom";
 import {
   AlertCircle,
   Banknote,
@@ -15,7 +14,6 @@ import { ClientContext } from "../context/ClientContext";
 import { PaymentContext } from "../context/PaymentContext";
 import { MemberContext } from "../context/MemberContext";
 
-import type { Payment } from "../types/payment";
 import {
   calculateNetEarnings,
   calculateNetOnPaidInvoices,
@@ -33,7 +31,15 @@ import HelperPaySettings from "../components/HelperPaySettings";
 import BillingReviewAlerts from "../components/BillingReviewAlerts";
 import WorkedValueSection from "../components/finances/WorkedValueSection";
 import PaidWorkReconciliationSection from "../components/finances/PaidWorkReconciliationSection";
-import { formatCurrency, formatDate } from "../utils/financeDisplay";
+import {
+  formatCurrency,
+  formatHours,
+  formatDate,
+  getPaymentReferenceDate,
+} from "../utils/financeDisplay";
+import AnnualRevenueEstimateSection from "../components/finances/AnnualRevenueEstimateSection";
+import ClientFinanceSummarySection from "../components/finances/ClientFinanceSummarySection";
+import OutstandingPaymentsSection from "../components/finances/OutstandingPaymentsSection";
 
 type MetricCardProps = {
   label: string;
@@ -43,46 +49,12 @@ type MetricCardProps = {
   className?: string;
 };
 
-const formatHours = (hours: number) =>
-  `${Number(hours.toFixed(2))} hrs`;
-
 const getLocalDateKey = (date: Date) =>
   [
     date.getFullYear(),
     String(date.getMonth() + 1).padStart(2, "0"),
     String(date.getDate()).padStart(2, "0"),
   ].join("-");
-
-const getPaymentReferenceDate = (payment: Payment) => {
-  if (
-    payment.billingType === "Biweekly" &&
-    payment.periodEnd
-  ) {
-    return payment.periodEnd;
-  }
-
-  return payment.cleaningDate;
-};
-
-const getPaymentDateLabel = (payment: Payment) => {
-  if (
-    payment.billingType === "Biweekly" &&
-    payment.periodStart &&
-    payment.periodEnd
-  ) {
-    return `Biweekly period ${formatDate(
-      payment.periodStart
-    )}  -  ${formatDate(payment.periodEnd)}`;
-  }
-
-  if (payment.cleaningDate) {
-    return `Cleaning on ${formatDate(
-      payment.cleaningDate
-    )}`;
-  }
-
-  return "Payment date unavailable";
-};
 
 function MetricCard({
   label,
@@ -572,67 +544,12 @@ function Finances() {
         </div>
       </details>
 
-      {/* Annualized income is a projection, never historical paid income. */}
-      <details className="rounded-2xl border border-[var(--border-soft)] bg-white p-4 shadow-sm">
-        <summary className="cursor-pointer text-sm font-semibold text-[var(--blue-dark)]">
-          Annual Revenue Estimate (26 Biweekly Payments)
-        </summary>
-        <div className="mt-4 space-y-3">
-          <p className="text-2xl font-bold tabular-nums text-[var(--charcoal)]">
-            {formatCurrency(annualEstimate)}
-            <span className="ml-2 text-sm font-normal text-[var(--muted)]">
-              estimated per year
-            </span>
-          </p>
-          <p className="text-sm leading-relaxed text-[var(--muted)]">
-            Based on today's rates for active clients, not payments received.
-            Every-14-day clients use 26 payments in a typical year, not
-            two payments every month (24). This section does not change
-            when you select a different month or year above.
-          </p>
-          <p className="text-xs leading-relaxed text-[var(--muted)]">
-            Before helper costs and taxes. If a client's saved rate already
-            represents your share, it is used as saved and not reduced again.
-          </p>
-          {recurringAnnualClients.length > 0 && (
-            <div className="divide-y divide-[var(--border-soft)]">
-              {recurringAnnualClients.map(({ client, estimate }) => (
-                <div
-                  key={client.firestoreId}
-                  className="flex items-start justify-between gap-4 py-3"
-                >
-                  <div className="min-w-0">
-                    <p className="font-medium text-[var(--charcoal)]">
-                      {client.name}
-                    </p>
-                    <p className="mt-1 text-xs text-[var(--muted)]">
-                      {client.billingType === "Biweekly"
-                        ? `${formatCurrency(client.biweeklyRate)} × 26 payments`
-                        : client.billingType === "Fixed Monthly"
-                          ? `${formatCurrency(client.monthlyRate)} × 12 months`
-                          : `Per cleaning · ${client.frequency}`}
-                    </p>
-                  </div>
-                  <span className="shrink-0 font-semibold tabular-nums text-[var(--charcoal)]">
-                    {formatCurrency(estimate)}
-                  </span>
-                </div>
-              ))}
-            </div>
-          )}
-          {unestimatedActiveClients > 0 && (
-            <p className="text-xs text-amber-800">
-              {unestimatedActiveClients} active client(s) excluded because
-              their schedule is As Needed or a recurring rate is missing.
-            </p>
-          )}
-          <p className="text-xs text-[var(--muted)]">
-            This is a recurring-rate estimate for a typical 12-month span.
-            Actual calendar-year payment counts, cancellations, extra work
-            and costs can change the result.
-          </p>
-        </div>
-      </details>
+      {/* Annualized income estimate. */}
+      <AnnualRevenueEstimateSection
+        annualEstimate={annualEstimate}
+        recurringAnnualClients={recurringAnnualClients}
+        unestimatedActiveClients={unestimatedActiveClients}
+      />
 
       {/* Outlook */}
       <section>
@@ -691,144 +608,11 @@ function Finances() {
 
       <HelperPaySettings />
 
-      {/* By Client */}
-      <section>
-        <div className="mb-4">
-          <h2 className="text-xl font-bold text-[var(--charcoal)]">
-            By Client
-          </h2>
+      {/* Billing-based client summaries. */}
+      <ClientFinanceSummarySection clientSummaries={clientSummaries} />
 
-          <p className="mt-1 text-sm text-[var(--muted)]">
-            See which clients are giving you the best return for your time.
-          </p>
-        </div>
-
-        {clientSummaries.length === 0 ? (
-          <div className="rounded-2xl border border-dashed border-[var(--border-soft)] bg-white p-8 text-center">
-            <p className="font-semibold text-[var(--charcoal)]">
-              No payment records for this period.
-            </p>
-          </div>
-        ) : (
-          <div className="grid gap-3 lg:grid-cols-2">
-            {clientSummaries.map((summary) => {
-              const hourlyRate =
-                summary.hours > 0 ? summary.net / summary.hours : 0;
-
-              return (
-                <div
-                  key={summary.clientId}
-                  className="rounded-2xl border border-[var(--border-soft)] bg-white p-5 shadow-sm"
-                >
-                  <h3 className="font-bold text-[var(--charcoal)]">
-                    {summary.clientName}
-                  </h3>
-
-                  <div className="mt-4 grid grid-cols-2 gap-4">
-                    <div>
-                      <p className="text-xs text-[var(--muted)]">Gross</p>
-
-                      <p className="mt-1 font-semibold text-[var(--charcoal)]">
-                        {formatCurrency(summary.gross)}
-                      </p>
-                    </div>
-
-                    <div>
-                      <p className="text-xs text-[var(--muted)]">Net Billed</p>
-
-                      <p className="mt-1 font-semibold text-[var(--charcoal)]">
-                        {formatCurrency(summary.net)}
-                      </p>
-                    </div>
-
-                    <div>
-                      <p className="text-xs text-[var(--muted)]">Hours</p>
-
-                      <p className="mt-1 font-semibold text-[var(--charcoal)]">
-                        {formatHours(summary.hours)}
-                      </p>
-                    </div>
-
-                    <div>
-                      <p className="text-xs text-[var(--muted)]">Average</p>
-
-                      <p className="mt-1 font-semibold text-[var(--charcoal)]">
-                        {formatCurrency(hourlyRate)}/hr
-                      </p>
-                    </div>
-                  </div>
-
-                  {summary.helperPayout > 0 && (
-                    <p className="mt-4 border-t border-[var(--border-soft)] pt-3 text-xs text-[var(--muted)]">
-                      Helper payouts: {formatCurrency(summary.helperPayout)}
-                    </p>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </section>
-
-      {/* Outstanding payments */}
-      <section>
-        <div className="mb-4 flex items-end justify-between gap-4">
-          <div>
-            <h2 className="text-xl font-bold text-[var(--charcoal)]">
-              Outstanding Payments
-            </h2>
-
-            <p className="mt-1 text-sm text-[var(--muted)]">
-              Clients who still owe you money.
-            </p>
-          </div>
-
-          <Link
-            to="/payments"
-            className="shrink-0 text-sm font-semibold text-[var(--blue-dark)] hover:underline"
-          >
-            View Payments
-          </Link>
-        </div>
-
-        {unpaidPayments.length === 0 ? (
-          <div className="rounded-2xl border border-dashed border-[var(--border-soft)] bg-white p-8 text-center">
-            <p className="font-semibold text-[var(--charcoal)]">
-              No unpaid payments for this period.
-            </p>
-          </div>
-        ) : (
-          <div className="overflow-hidden rounded-2xl border border-[var(--border-soft)] bg-white shadow-sm">
-            {unpaidPayments.map((payment, index) => (
-              <div
-                key={
-                  payment.firestoreId ??
-                  `${payment.clientId}-${getPaymentReferenceDate(payment)}-${index}`
-                }
-                className={`flex items-center justify-between gap-4 p-4 ${
-                  index !== unpaidPayments.length - 1
-                    ? "border-b border-[var(--border-soft)]"
-                    : ""
-                }`}
-              >
-                <div className="min-w-0">
-                  <p className="truncate font-semibold text-[var(--charcoal)]">
-                    {payment.clientName}
-                  </p>
-
-                  <p className="mt-1 text-sm text-[var(--muted)]">
-                    {getPaymentDateLabel(payment)}
-                  </p>
-                </div>
-
-                <p className="shrink-0 font-bold text-[var(--charcoal)]">
-                  {formatCurrency(payment.amountCharged)}
-                </p>
-              </div>
-            ))}
-          </div>
-        )}
-      </section>
+      {/* Unpaid invoices for the selected billing period. */}
+      <OutstandingPaymentsSection unpaidPayments={unpaidPayments} />
     </div>
   );
 }
