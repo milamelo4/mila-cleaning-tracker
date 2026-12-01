@@ -583,18 +583,52 @@ function Finances() {
             Paid Income uses payment dates. Earnings by Work Date uses cleaning dates.
             A client can pay this month for work done in a different month.
           </p>
-          <div className="mt-4 space-y-3 rounded-xl bg-[var(--cream)] p-4 text-sm">
-            <div className="flex items-start justify-between gap-3">
-              <span>Paid in this period for earlier work</span>
-              <span className="shrink-0 font-semibold tabular-nums">
-                +{formatCurrency(reconciliation.earlierPaid)}
-              </span>
+          <div className="mt-4 space-y-4 rounded-xl bg-[var(--cream)] p-4 text-sm">
+            <div className="space-y-2">
+              <div className="flex items-start justify-between gap-3">
+                <span className="font-medium">Paid in this period for earlier work</span>
+                <span className="shrink-0 font-semibold tabular-nums">
+                  +{formatCurrency(reconciliation.earlierPaid)}
+                </span>
+              </div>
+              {reconciliation.earlierPaidByClient.length > 0 && (
+                <div className="ml-2 space-y-1 border-l border-[var(--border-soft)] pl-3">
+                  {reconciliation.earlierPaidByClient.map((client) => (
+                    <div
+                      key={client.clientId}
+                      className="flex items-start justify-between gap-3 text-[var(--charcoal)]"
+                    >
+                      <span className="min-w-0">{client.clientName}</span>
+                      <span className="shrink-0 tabular-nums">
+                        +{formatCurrency(client.amount)}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
-            <div className="flex items-start justify-between gap-3">
-              <span>Work in this period not paid in this period</span>
-              <span className="shrink-0 font-semibold tabular-nums">
-                -{formatCurrency(reconciliation.notPaidWork)}
-              </span>
+            <div className="space-y-2">
+              <div className="flex items-start justify-between gap-3">
+                <span className="font-medium">Work in this period not paid in this period</span>
+                <span className="shrink-0 font-semibold tabular-nums">
+                  -{formatCurrency(reconciliation.notPaidWork)}
+                </span>
+              </div>
+              {reconciliation.notPaidWorkByClient.length > 0 && (
+                <div className="ml-2 space-y-1 border-l border-[var(--border-soft)] pl-3">
+                  {reconciliation.notPaidWorkByClient.map((client) => (
+                    <div
+                      key={client.clientId}
+                      className="flex items-start justify-between gap-3 text-[var(--charcoal)]"
+                    >
+                      <span className="min-w-0">{client.clientName}</span>
+                      <span className="shrink-0 tabular-nums">
+                        -{formatCurrency(client.amount)}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
             {(reconciliation.remaining !== 0 ||
               reconciliation.unknownPaid !== 0 ||
