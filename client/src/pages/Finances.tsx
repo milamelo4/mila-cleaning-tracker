@@ -34,7 +34,6 @@ import PaidWorkReconciliationSection from "../components/finances/PaidWorkReconc
 import {
   formatCurrency,
   formatHours,
-  formatDate,
   getPaymentReferenceDate,
 } from "../utils/financeDisplay";
 import AnnualRevenueEstimateSection from "../components/finances/AnnualRevenueEstimateSection";
