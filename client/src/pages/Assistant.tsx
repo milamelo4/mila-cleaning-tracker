@@ -1,6 +1,9 @@
 import { useEffect, useState } from "react";
-import ReactMarkdown from "react-markdown";
 import { askAssistant } from "../services/assistantService";
+import type { Message } from "../types/assistantMessage";
+import AssistantConversation from "../components/assistant/AssistantConversation";
+import AssistantHistory from "../components/assistant/AssistantHistory";
+import SavedAssistantAnswers from "../components/assistant/SavedAssistantAnswers";
 
 import {
     deleteSavedAssistantAnswer,
@@ -17,14 +20,6 @@ import {
     getAssistantChats,
     type AssistantChat,
 } from "../services/assistantChatService";
-
-type Message = {
-  id: string;
-  role: "user" | "assistant";
-  content: string;
-  question?: string;
-  saved?: boolean;
-};
 
 function Assistant() {
     const [question, setQuestion] = useState("");
@@ -363,87 +358,11 @@ function Assistant() {
             {view === "chat" ? (
             <>
                 
-            {/* Conversation */}
-            <div className="min-h-[220px] rounded-2xl border border-[var(--border-soft)] bg-white p-4 shadow-sm sm:p-6">
-                {messages.length === 0 ? (
-                    <div className="flex min-h-[180px] items-center justify-center text-center">
-                        <div className="max-w-md">
-                            <h2 className="text-xl font-bold text-[var(--charcoal)]">
-                            What would you like to know?
-                            </h2>
-
-                            <p className="mt-2 text-sm text-[var(--muted)]">
-                            Try asking about your schedule, clients,
-                            payments, or business trends.
-                            </p>
-                        </div>
-                    </div>
-                ) : (
-                <div className="space-y-5">
-                {messages.map((message) => (
-                    <div
-                    key={message.id}
-                    className={
-                        message.role === "user"
-                        ? "flex justify-end"
-                        : "flex justify-start"
-                    }
-                    >
-                    <div
-                        className={
-                        message.role === "user"
-                            ? "max-w-[85%] rounded-2xl rounded-br-md bg-[var(--blue-dark)] px-4 py-3 text-sm text-white"
-                            : "max-w-[90%] rounded-2xl rounded-bl-md bg-[var(--cream)] px-4 py-3 text-sm text-[var(--charcoal)]"
-                        }
-                    >
-                        {message.role === "assistant" ? (
-                        <div>
-                            <div className="space-y-2 leading-6 [&_ol]:ml-5 [&_ol]:list-decimal [&_p]:mb-2 [&_p:last-child]:mb-0 [&_strong]:font-bold [&_ul]:ml-5 [&_ul]:list-disc">
-                            <ReactMarkdown>
-                                {message.content}
-                            </ReactMarkdown>
-                            </div>
-
-                                {message.question && (
-                                <div className="mt-3 border-t border-black/10 pt-2">
-                                    <button
-                                    type="button"
-                                    disabled={message.saved}
-                                    onClick={() =>
-                                        handleSaveAnswer(
-                                        message.id,
-                                    message.question!,
-                                    message.content
-                                    )
-                                    }
-                                    className="text-xs font-semibold text-[var(--blue-dark)] disabled:opacity-60"
-                                    >
-                                    {message.saved
-                                        ? "✓ Saved"
-                                        : "☆ Save answer"}
-                                    </button>
-                                </div>
-                                )}
-                    </div>
-                ) : (
-                <p className="whitespace-pre-wrap">
-                    {message.content}
-                </p>
-                )}
-            </div>
-        </div>
-        ))}
-
-        {loading && (
-        <div className="flex justify-start">
-            <div className="rounded-2xl rounded-bl-md bg-[var(--cream)] px-4 py-3 text-sm text-[var(--muted)]">
-                Mila is thinking...
-            </div>
-        </div>
-        )}
-        </div>
-        )}
-        </div>
+            <AssistantConversation
+              messages={messages}
+              loading={loading}
+              onSaveAnswer={handleSaveAnswer}
+            />
 
             {/* Question box */}
             <div className="mt-4 rounded-2xl border border-[var(--border-soft)] bg-white p-3 shadow-sm">
@@ -470,131 +389,18 @@ function Assistant() {
             </div>
                   </>
     ) : view === "history" ? (
-      /* Chat history */
-      <div className="space-y-3">
-        {chatsLoading ? (
-          <div className="rounded-2xl border border-[var(--border-soft)] bg-white p-8 text-center text-sm text-[var(--muted)] shadow-sm">
-            Loading chats...
-          </div>
-        ) : chats.length === 0 ? (
-          <div className="rounded-2xl border border-[var(--border-soft)] bg-white p-8 text-center shadow-sm">
-            <h2 className="font-bold text-[var(--charcoal)]">
-              No chat history yet
-            </h2>
-
-            <p className="mt-2 text-sm text-[var(--muted)]">
-              Your conversations with Mila will appear here.
-            </p>
-          </div>
-        ) : (
-          chats.map((chat) => (
-            <div
-              key={chat.id}
-              className="flex items-center justify-between gap-3 rounded-2xl border border-[var(--border-soft)] bg-white p-4 shadow-sm"
-            >
-              <button
-                type="button"
-                onClick={() => handleOpenChat(chat.id)}
-                className="min-w-0 flex-1 text-left"
-              >
-                <p className="truncate font-semibold text-[var(--charcoal)]">
-                  {chat.title}
-                </p>
-
-                {chat.updatedAt && (
-                  <p className="mt-1 text-xs text-[var(--muted)]">
-                    {chat.updatedAt
-                      .toDate()
-                      .toLocaleDateString("en-US", {
-                        month: "short",
-                        day: "numeric",
-                        year: "numeric",
-                      })}
-                  </p>
-                )}
-              </button>
-
-              <button
-                type="button"
-                onClick={() => handleDeleteChat(chat.id)}
-                className="shrink-0 text-xs font-semibold text-red-700 hover:underline"
-              >
-                Delete
-              </button>
-            </div>
-          ))
-        )}
-      </div>
+      <AssistantHistory
+        chats={chats}
+        chatsLoading={chatsLoading}
+        onOpenChat={handleOpenChat}
+        onDeleteChat={handleDeleteChat}
+      />
     ) : (
-        /* Saved answers */
-        <div className="space-y-4">
-            {savedLoading ? (
-            <div className="rounded-2xl border border-[var(--border-soft)] bg-white p-8 text-center text-sm text-[var(--muted)] shadow-sm">
-                Loading saved answers...
-            </div>
-            ) : savedAnswers.length === 0 ? (
-            <div className="rounded-2xl border border-[var(--border-soft)] bg-white p-8 text-center shadow-sm">
-                <h2 className="font-bold text-[var(--charcoal)]">
-                No saved answers yet
-                </h2>
-
-                <p className="mt-2 text-sm text-[var(--muted)]">
-                Save useful Mila responses and they will
-                appear here.
-                </p>
-            </div>
-            ) : (
-            savedAnswers.map((savedAnswer) => (
-                <article
-                key={savedAnswer.id}
-                className="rounded-2xl border border-[var(--border-soft)] bg-white p-5 shadow-sm"
-                >
-                    <p className="text-xs font-semibold uppercase tracking-wide text-[var(--blue-dark)]">
-                        Question
-                    </p>
-
-                    <h2 className="mt-1 font-bold text-[var(--charcoal)]">
-                        {savedAnswer.question}
-                    </h2>
-
-                    <div className="mt-4 border-t border-[var(--border-soft)] pt-4">
-                        <div className="space-y-2 text-sm leading-6 text-[var(--charcoal)] [&_ol]:ml-5 [&_ol]:list-decimal [&_p]:mb-2 [&_p:last-child]:mb-0 [&_strong]:font-bold [&_ul]:ml-5 [&_ul]:list-disc">
-                        <ReactMarkdown>
-                            {savedAnswer.answer}
-                        </ReactMarkdown>
-                        </div>
-                    </div>
-
-                    <div className="mt-4 flex items-center justify-between gap-3">
-                        {savedAnswer.savedAt ? (
-                            <p className="text-xs text-[var(--muted)]">
-                            Saved{" "}
-                            {savedAnswer.savedAt
-                                .toDate()
-                                .toLocaleDateString("en-US", {
-                                month: "short",
-                                day: "numeric",
-                                year: "numeric",
-                                })}
-                            </p>
-                        ) : (
-                            <span />
-                        )}
-
-                        <button
-                            type="button"
-                            onClick={() =>
-                            handleDeleteSavedAnswer(savedAnswer.id)
-                            }
-                            className="text-xs font-semibold text-red-700 hover:underline"
-                        >
-                            Delete
-                        </button>
-                    </div>
-                </article>
-            ))
-            )}
-        </div>
+        <SavedAssistantAnswers
+          savedAnswers={savedAnswers}
+          savedLoading={savedLoading}
+          onDeleteSavedAnswer={handleDeleteSavedAnswer}
+        />
         )}
     </div>
 );
