@@ -126,10 +126,38 @@ describe("finance paid versus worked reconciliation", () => {
     expect(report.difference).toBe(450);
     expect(report.earlierPaid).toBe(950);
     expect(report.notPaidWork).toBe(500);
+    expect(report.earlierPaidByClient).toEqual([
+      { clientId: "mary", clientName: "mary", amount: 500 },
+      { clientId: "h", clientName: "h", amount: 310 },
+      { clientId: "z", clientName: "z", amount: 140 },
+    ]);
+    expect(report.notPaidWorkByClient).toEqual([
+      { clientId: "mary", clientName: "mary", amount: 500 },
+    ]);
+    expect(report.earlierPaidByClient.reduce(
+      (sum, client) => sum + client.amount, 0,
+    )).toBe(report.earlierPaid);
+    expect(report.notPaidWorkByClient.reduce(
+      (sum, client) => sum + client.amount, 0,
+    )).toBe(report.notPaidWork);
     expect(report.remaining).toBe(0);
     expect(report.unknownPaid).toBe(0);
     expect(report.rows.find((row) => row.clientName === "mary" &&
       row.timing === "earlier")?.source).toBe("linked-cleanings");
+  });
+
+  it("groups multiple earlier-work invoices from the same client into one amount", () => {
+    const work = [cleaning("oct1", "mary", "2026-10-06"),
+      cleaning("oct2", "mary", "2026-10-20")];
+    const report = reconcilePaidWork(args([
+      invoice("mary", 500, 500, ["oct1"], date(3)),
+      invoice("mary", 500, 500, ["oct2"], date(17)),
+    ], work, []));
+    expect(report.earlierPaid).toBe(1000);
+    expect(report.earlierPaidByClient).toEqual([
+      { clientId: "mary", clientName: "mary", amount: 1000 },
+    ]);
+    expect(report.notPaidWorkByClient).toEqual([]);
   });
 
   it("does not claim October when an invoice period crosses months without linked cleanings", () => {
