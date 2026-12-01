@@ -37,6 +37,21 @@ const dateKey = (year: number, month: number) =>
 const isDate = (value: string) =>
   /^\d{4}-\d{2}-\d{2}$/.test(value);
 
+// A grouped invoice can carry one legacy cleaningId without representing
+// just that visit. Only an explicit list of all included visits is sufficient
+// to match the whole group to work dates.
+const getReferencedCleaningIds = (payment: Payment): string[] => {
+  if (payment.includedCleaningIds?.length) {
+    return payment.includedCleaningIds;
+  }
+  if (payment.billingType === "Biweekly" ||
+      payment.billingType === "Fixed Monthly" ||
+      payment.periodStart || payment.periodEnd) {
+    return [];
+  }
+  return payment.cleaningId ? [payment.cleaningId] : [];
+};
+
 export function getReportBounds(
   period: FinancePeriod,
   today: Date,
@@ -119,9 +134,7 @@ export function reconcilePaidWork({
 
   const linkedPaymentsByCleaningId = new Map<string, Payment[]>();
   for (const payment of payments) {
-    const referencedIds = payment.includedCleaningIds?.length
-      ? payment.includedCleaningIds
-      : payment.cleaningId ? [payment.cleaningId] : [];
+    const referencedIds = getReferencedCleaningIds(payment);
     for (const id of new Set(referencedIds)) {
       const key = payment.clientId + ":" + id;
       const matching = linkedPaymentsByCleaningId.get(key) ?? [];
@@ -149,9 +162,7 @@ export function reconcilePaidWork({
     let workDates: string[] = [];
     let source: Source = "unknown";
 
-    const referencedIds = payment.includedCleaningIds?.length
-      ? payment.includedCleaningIds
-      : payment.cleaningId ? [payment.cleaningId] : [];
+    const referencedIds = getReferencedCleaningIds(payment);
 
     if (referencedIds.length > 0) {
       const resolved = referencedIds.map((id) => cleaningsById.get(id));
