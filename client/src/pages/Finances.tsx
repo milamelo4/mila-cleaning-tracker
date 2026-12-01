@@ -267,6 +267,7 @@ function Finances() {
     helpers,
     matchesPeriod,
     matchesClient,
+    today,
   });
 
   const {
@@ -499,6 +500,13 @@ function Finances() {
             where individual invoices do not exist. Includes helper costs.
             Not a bank deposit or a billed total. Older rate changes may affect accuracy.
           </p>
+          {workedReport.unconfirmedCount > 0 && (
+            <p role="status" className="mt-3 text-sm font-medium text-amber-800">
+              {workedReport.unconfirmedCount} past cleaning(s) are still
+              marked Scheduled and are not included. Mark them Completed
+              after verifying the work.
+            </p>
+          )}
           {workedReport.incompleteCount > 0 && (
             <p role="status" className="mt-3 text-sm font-medium text-amber-800">
               {workedReport.incompleteCount} cleaning(s) need review because
