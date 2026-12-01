@@ -500,10 +500,10 @@ function Finances() {
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <h2 id="net-earned-heading" className="text-base font-semibold">
-                Paid Income
+                Money Received (Recorded)
               </h2>
               <p className="mt-1 text-xs text-white/80">
-                Payments marked paid, after helper costs
+                Payments you marked paid, minus helper costs
               </p>
             </div>
             <p className="text-3xl font-extrabold tracking-tight tabular-nums sm:text-4xl">
@@ -512,7 +512,7 @@ function Finances() {
           </div>
         </div>
         <p className="px-1 text-xs text-[var(--muted)]">
-          By payment date. Based on records marked paid, not verified bank deposits.
+          Uses the dates you saved as paid. Not checked against your bank deposits.
         </p>
       </section>
 
@@ -522,7 +522,7 @@ function Finances() {
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h2 id="worked-earnings-heading" className="text-lg font-bold text-[var(--charcoal)]">
-                Earnings by Work Date
+                Work Done (Estimated Value)
               </h2>
               <p className="mt-1 text-sm text-[var(--muted)]">
                 {workedReport.completedCount} completed cleanings in this period
@@ -533,9 +533,9 @@ function Finances() {
             </p>
           </div>
           <p className="mt-3 text-xs leading-relaxed text-[var(--muted)]">
-            Estimated from completed cleanings and current reference prices
-            where individual invoices do not exist. Includes helper costs.
-            Not a bank deposit or a billed total. Older rate changes may affect accuracy.
+            An estimate based on the cleanings you completed, minus helper costs.
+            For clients who pay every two weeks, it uses the saved price per visit.
+            This is not money received or a confirmed amount owed. Past rate changes may affect it.
           </p>
           {workedReport.unconfirmedCount > 0 && (
             <p role="status" className="mt-3 text-sm font-medium text-amber-800">
@@ -594,19 +594,18 @@ function Finances() {
 
       {/* Explain differences in timing without changing financial records. */}
       <section aria-labelledby="paid-work-reconciliation-heading">
-        <div className="rounded-2xl border border-[var(--border-soft)] bg-white p-4 shadow-sm sm:p-5">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <h2 id="paid-work-reconciliation-heading" className="text-lg font-bold text-[var(--charcoal)]">
-              Why Paid and Work Totals Differ
-            </h2>
-            <p className="font-bold tabular-nums text-[var(--blue-dark)]">
+        <details className="rounded-2xl border border-[var(--border-soft)] bg-white p-4 shadow-sm sm:p-5">
+          <summary id="paid-work-reconciliation-heading" className="cursor-pointer text-sm font-semibold text-[var(--blue-dark)]">
+            Why the two amounts differ (optional details)
+          </summary>
+          <p className="mt-4 font-bold tabular-nums text-[var(--blue-dark)]">
               {formatCurrency(reconciliation.difference)}
               <span className="ml-1 text-xs font-normal text-[var(--muted)]">difference</span>
             </p>
-          </div>
           <p className="mt-2 text-sm text-[var(--muted)]">
-            Paid Income uses payment dates. Earnings by Work Date uses cleaning dates.
-            A client can pay this month for work done in a different month.
+            Money Received uses payment dates. Work Done uses cleaning dates.
+            A client may pay you in a different month than the one you worked.
+            These amounts do not need to match.
           </p>
           <div className="mt-4 space-y-4 rounded-xl bg-[var(--cream)] p-4 text-sm">
             <div className="space-y-2">
@@ -745,7 +744,7 @@ function Finances() {
               </div>
             )}
           </details>
-        </div>
+        </details>
       </section>
 
       {/* Essential numbers, without competing duplicate income totals. */}
