@@ -3,76 +3,13 @@ import { useContext, useState } from "react";
 import { PaymentContext } from "../context/PaymentContext";
 import type { Payment } from "../types/payment";
 
+import { calculateNetEarnings } from "../utils/paymentCalculations";
 import {
-  calculateHourlyRate,
-  calculateNetEarnings,
-} from "../utils/paymentCalculations";
-
-const formatCurrency = (amount: number) => {
-  return new Intl.NumberFormat("en-US", {
-    style: "currency",
-    currency: "USD",
-  }).format(amount);
-};
-
-const formatPaymentDate = (date: string) => {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
-    return "Date unavailable";
-  }
-
-  return new Date(`${date}T00:00:00`).toLocaleDateString();
-};
-
-const formatPeriodDate = (date: string) => {
-  return new Intl.DateTimeFormat("en-US", {
-    month: "short",
-    day: "numeric",
-  }).format(new Date(`${date}T00:00:00`));
-};
-
-const formatPeriodEndDate = (date: string) => {
-  return new Intl.DateTimeFormat("en-US", {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-  }).format(new Date(`${date}T00:00:00`));
-};
-
-const formatMonthHeading = (year: string, month: string) => {
-  return new Intl.DateTimeFormat("en-US", {
-    month: "long",
-    year: "numeric",
-  }).format(new Date(`${year}-${month}-01T00:00:00`));
-};
-
-/*
- * Per-cleaning and legacy monthly
- * payments use cleaningDate.
- *
- * Biweekly payments use periodEnd
- * as their accounting/history date.
- */
-const getPaymentReferenceDate = (payment: Payment) => {
-  if (payment.billingType === "Biweekly" && payment.periodEnd) {
-    return payment.periodEnd;
-  }
-
-  return payment.cleaningDate;
-};
-
-const getPaymentDateLabel = (payment: Payment) => {
-  if (
-    payment.billingType === "Biweekly" &&
-    payment.periodStart &&
-    payment.periodEnd
-  ) {
-    return `${formatPeriodDate(payment.periodStart)} – ${formatPeriodEndDate(
-      payment.periodEnd,
-    )}`;
-  }
-
-  return formatPaymentDate(payment.cleaningDate);
-};
+  formatCurrency,
+  formatMonthHeading,
+  getPaymentReferenceDate,
+} from "../utils/paymentDisplay";
+import PaymentCard from "./PaymentCard";
 
 function PaymentList() {
   const paymentContext = useContext(PaymentContext);
@@ -272,298 +209,6 @@ function PaymentList() {
     0,
   );
 
-  const renderPaymentCard = (payment: Payment) => {
-    const isEditing =
-      editingPaymentId === payment.firestoreId && editedPayment !== null;
-
-    const netEarnings = calculateNetEarnings(
-      payment.amountCharged,
-      payment.helperPayout,
-    );
-
-    const hourlyRate = calculateHourlyRate(
-      payment.amountCharged,
-      payment.helperPayout,
-      payment.actualHours,
-    );
-
-    const inputKey =
-      payment.firestoreId ??
-      payment.cleaningId ??
-      getPaymentReferenceDate(payment);
-
-    const isBiweekly = payment.billingType === "Biweekly";
-
-    return (
-      <div
-        key={
-          payment.firestoreId ??
-          `${payment.clientId}-${getPaymentReferenceDate(payment)}`
-        }
-        className="rounded-2xl border border-[var(--border-soft)] bg-white p-5 shadow-sm"
-      >
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div>
-            <h4 className="font-bold text-[var(--charcoal)]">
-              {payment.clientName}
-            </h4>
-
-            {isBiweekly && (
-              <p className="mt-1 text-xs font-semibold uppercase tracking-wide text-[var(--blue-dark)]">
-                Biweekly
-              </p>
-            )}
-
-            <p className="mt-1 text-sm text-[var(--muted)]">
-              {getPaymentDateLabel(payment)}
-            </p>
-
-            {isBiweekly && payment.includedCleaningIds && (
-              <p className="mt-1 text-xs text-[var(--muted)]">
-                {payment.includedCleaningIds.length}{" "}
-                {payment.includedCleaningIds.length === 1
-                  ? "cleaning"
-                  : "cleanings"}{" "}
-                included
-              </p>
-            )}
-          </div>
-
-          <span
-            className={`rounded-full px-3 py-1 text-xs font-semibold ${
-              payment.paid
-                ? "bg-green-100 text-green-700"
-                : "bg-amber-100 text-amber-700"
-            }`}
-          >
-            {payment.paid ? "Paid" : "Unpaid"}
-          </span>
-        </div>
-
-        {isEditing && editedPayment && (
-          <div className="mt-4 rounded-xl border border-[var(--border-soft)] p-4">
-            <label
-              htmlFor={`payment-amount-${inputKey}`}
-              className="block text-sm font-medium text-[var(--charcoal)]"
-            >
-              Amount charged
-            </label>
-
-            <input
-              id={`payment-amount-${inputKey}`}
-              type="number"
-              min="0.01"
-              max="50000"
-              step="0.01"
-              onWheel={(event) => event.currentTarget.blur()}
-              value={editedPayment.amountCharged}
-              onChange={(event) =>
-                setEditedPayment({
-                  ...editedPayment,
-
-                  amountCharged: Number(event.target.value),
-                })
-              }
-              className="mt-1 w-full rounded-lg border border-[var(--border-soft)] px-3 py-2"
-            />
-
-            <label
-              htmlFor={`payment-hours-${inputKey}`}
-              className="mt-4 block text-sm font-medium text-[var(--charcoal)]"
-            >
-              {editedPayment.billingType === "Biweekly"
-                ? "Total hours in period"
-                : "Actual hours"}
-            </label>
-
-            <input
-              id={`payment-hours-${inputKey}`}
-              type="number"
-              min="0.25"
-              max="744"
-              step="0.25"
-              onWheel={(event) => event.currentTarget.blur()}
-              value={editedPayment.actualHours}
-              onChange={(event) =>
-                setEditedPayment({
-                  ...editedPayment,
-
-                  actualHours: Number(event.target.value),
-                })
-              }
-              className="mt-1 w-full rounded-lg border border-[var(--border-soft)] px-3 py-2"
-            />
-
-            <label
-              htmlFor={`payment-helper-${inputKey}`}
-              className="mt-4 block text-sm font-medium text-[var(--charcoal)]"
-            >
-              Helper payout
-            </label>
-
-            <input
-              id={`payment-helper-${inputKey}`}
-              type="number"
-              min="0"
-              max={editedPayment.amountCharged}
-              step="0.01"
-              onWheel={(event) => event.currentTarget.blur()}
-              value={editedPayment.helperPayout}
-              onChange={(event) =>
-                setEditedPayment({
-                  ...editedPayment,
-
-                  helperPayout: Number(event.target.value),
-                })
-              }
-              className="mt-1 w-full rounded-lg border border-[var(--border-soft)] px-3 py-2"
-            />
-
-            <label className="mt-4 flex items-center gap-2 text-sm font-medium text-[var(--charcoal)]">
-              <input
-                type="checkbox"
-                checked={editedPayment.paid}
-                onChange={(event) =>
-                  setEditedPayment({
-                    ...editedPayment,
-
-                    paid: event.target.checked,
-
-                    paidDate: event.target.checked
-                      ? editedPayment.paidDate ||
-                        new Date().toISOString().split("T")[0]
-                      : "",
-                  })
-                }
-              />
-              Paid
-            </label>
-
-            {editedPayment.paid && (
-              <>
-                <label
-                  htmlFor={`payment-paid-date-${inputKey}`}
-                  className="mt-4 block text-sm font-medium text-[var(--charcoal)]"
-                >
-                  Paid date
-                </label>
-
-                <input
-                  id={`payment-paid-date-${inputKey}`}
-                  type="date"
-                  value={editedPayment.paidDate}
-                  onChange={(event) =>
-                    setEditedPayment({
-                      ...editedPayment,
-
-                      paidDate: event.target.value,
-                    })
-                  }
-                  className="mt-1 w-full rounded-lg border border-[var(--border-soft)] px-3 py-2"
-                />
-              </>
-            )}
-
-            <label
-              htmlFor={`payment-notes-${inputKey}`}
-              className="mt-4 block text-sm font-medium text-[var(--charcoal)]"
-            >
-              Notes
-            </label>
-
-            <textarea
-              id={`payment-notes-${inputKey}`}
-              value={editedPayment.notes}
-              onChange={(event) =>
-                setEditedPayment({
-                  ...editedPayment,
-
-                  notes: event.target.value,
-                })
-              }
-              rows={3}
-              maxLength={1000}
-              className="mt-1 w-full rounded-lg border border-[var(--border-soft)] px-3 py-2"
-            />
-
-            <div className="mt-4 flex flex-wrap gap-3">
-              <button
-                type="button"
-                onClick={handleSaveEditing}
-                className="rounded-lg bg-[var(--charcoal)] px-4 py-2 text-sm font-semibold text-white"
-              >
-                Save changes
-              </button>
-
-              <button
-                type="button"
-                onClick={handleCancelEditing}
-                className="rounded-lg border border-[var(--border-soft)] px-4 py-2 text-sm font-semibold text-[var(--charcoal)]"
-              >
-                Cancel
-              </button>
-            </div>
-          </div>
-        )}
-
-        <div className="mt-4 grid grid-cols-2 gap-4 text-sm sm:grid-cols-4">
-          <div>
-            <p className="text-[var(--muted)]">Charged</p>
-
-            <p className="font-semibold">
-              {formatCurrency(payment.amountCharged)}
-            </p>
-          </div>
-
-          <div>
-            <p className="text-[var(--muted)]">Helper</p>
-
-            <p className="font-semibold">
-              {formatCurrency(payment.helperPayout)}
-            </p>
-          </div>
-
-          <div>
-            <p className="text-[var(--muted)]">Net earnings</p>
-
-            <p className="font-semibold">{formatCurrency(netEarnings)}</p>
-          </div>
-
-          <div>
-            <p className="text-[var(--muted)]">
-              {isBiweekly ? "Effective hourly rate" : "Hourly rate"}
-            </p>
-
-            <p className="font-semibold">
-              {formatCurrency(hourlyRate)}
-              /hr
-            </p>
-          </div>
-        </div>
-
-        <div className="mt-4 flex flex-wrap gap-3">
-          <button
-            type="button"
-            onClick={() => handleStartEditing(payment)}
-            className="rounded-lg border border-[var(--border-soft)] px-4 py-2 text-sm font-semibold text-[var(--charcoal)] hover:bg-gray-50"
-          >
-            Edit payment
-          </button>
-
-          {!isBiweekly && (
-            <button
-              type="button"
-              onClick={() => handleDelete(payment.firestoreId)}
-              className="rounded-lg border border-red-200 px-4 py-2 text-sm font-semibold text-red-600 hover:bg-red-50"
-            >
-              Delete payment
-            </button>
-          )}
-        </div>
-      </div>
-    );
-  };
-
   return (
     <div className="mt-6 space-y-8">
       <section>
@@ -734,7 +379,19 @@ function PaymentList() {
           </div>
         ) : (
           <div className="space-y-4">
-            {outstandingPayments.map((payment) => renderPaymentCard(payment))}
+            {outstandingPayments.map((payment) => (
+              <PaymentCard
+                key={payment.firestoreId ?? `${payment.clientId}-${getPaymentReferenceDate(payment)}`}
+                payment={payment}
+                isEditing={editingPaymentId === payment.firestoreId && editedPayment !== null}
+                editedPayment={editedPayment}
+                onChange={setEditedPayment}
+                onSave={handleSaveEditing}
+                onCancel={handleCancelEditing}
+                onStartEditing={handleStartEditing}
+                onDelete={handleDelete}
+              />
+            ))}
           </div>
         )}
       </section>
@@ -766,7 +423,19 @@ function PaymentList() {
           </div>
         ) : (
           <div className="space-y-4">
-            {paymentHistory.map((payment) => renderPaymentCard(payment))}
+            {paymentHistory.map((payment) => (
+              <PaymentCard
+                key={payment.firestoreId ?? `${payment.clientId}-${getPaymentReferenceDate(payment)}`}
+                payment={payment}
+                isEditing={editingPaymentId === payment.firestoreId && editedPayment !== null}
+                editedPayment={editedPayment}
+                onChange={setEditedPayment}
+                onSave={handleSaveEditing}
+                onCancel={handleCancelEditing}
+                onStartEditing={handleStartEditing}
+                onDelete={handleDelete}
+              />
+            ))}
           </div>
         )}
       </section>
