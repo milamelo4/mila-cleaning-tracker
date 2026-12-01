@@ -179,6 +179,21 @@ describe("finance paid versus worked reconciliation", () => {
     expect(report.ambiguousWorkCount).toBe(1);
   });
 
+  it("does not treat one legacy cleaningId as full biweekly work coverage", () => {
+    const payment = invoice("mary", 500, 500, [], date(9));
+    payment.cleaningId = "oct";
+    payment.periodStart = "2026-10-20";
+    payment.periodEnd = "2026-11-02";
+    const report = reconcilePaidWork(args(
+      [payment],
+      [cleaning("oct", "mary", "2026-10-29")],
+      [],
+    ));
+    expect(report.earlierPaid).toBe(0);
+    expect(report.unknownPaid).toBe(500);
+    expect(report.rows[0].source).toBe("unknown");
+  });
+
   it("handles previous December when viewing last month in January", () => {
     expect(getReportBounds("last-month", new Date(2027, 0, 5), 2027, 1))
       .toEqual({ start: "2026-12-01", endExclusive: "2027-01-01" });
