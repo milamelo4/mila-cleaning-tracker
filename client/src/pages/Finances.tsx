@@ -21,6 +21,7 @@ import {
   calculateNetOnPaidInvoices,
 } from "../utils/paymentCalculations";
 import { calculateFinanceProjection } from "../utils/financeProjections";
+import { calculateWorkedEarnings } from "../utils/workedEarnings";
 import {
   matchesFinancePeriod,
   type FinancePeriod,
@@ -259,6 +260,14 @@ function Finances() {
     0
   );
 
+  const workedReport = calculateWorkedEarnings({
+    clients,
+    cleanings,
+    payments,
+    helpers,
+    matchesPeriod,
+    matchesClient,
+  });
 
   const {
     remainingScheduledCleanings,
@@ -467,6 +476,70 @@ function Finances() {
         <p className="px-1 text-xs text-[var(--muted)]">
           By payment date. Based on records marked paid, not verified bank deposits.
         </p>
+      </section>
+
+      {/* Work-date reporting is separate from billing and money received. */}
+      <section aria-labelledby="worked-earnings-heading">
+        <div className="rounded-2xl border border-[var(--border-soft)] bg-white p-4 shadow-sm sm:p-5">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 id="worked-earnings-heading" className="text-lg font-bold text-[var(--charcoal)]">
+                Earnings by Work Date
+              </h2>
+              <p className="mt-1 text-sm text-[var(--muted)]">
+                {workedReport.completedCount} completed cleanings in this period
+              </p>
+            </div>
+            <p className="text-2xl font-bold tabular-nums text-[var(--blue-dark)]">
+              {formatCurrency(workedReport.totalNet)}
+            </p>
+          </div>
+          <p className="mt-3 text-xs leading-relaxed text-[var(--muted)]">
+            Estimated from completed cleanings and current reference prices
+            where individual invoices do not exist. Includes helper costs.
+            Not a bank deposit or a billed total. Older rate changes may affect accuracy.
+          </p>
+          {workedReport.incompleteCount > 0 && (
+            <p role="status" className="mt-3 text-sm font-medium text-amber-800">
+              {workedReport.incompleteCount} cleaning(s) need review because
+              some prices or helper rates are missing. The total is incomplete.
+            </p>
+          )}
+          {workedReport.completedCount > 0 && (
+            <details className="mt-4 border-t border-[var(--border-soft)] pt-3">
+              <summary className="cursor-pointer text-sm font-semibold text-[var(--blue-dark)]">
+                View cleanings and amounts
+              </summary>
+              <div className="mt-3 divide-y divide-[var(--border-soft)]">
+                {workedReport.entries.map((entry) => (
+                  <div key={entry.id} className="flex items-start justify-between gap-4 py-3">
+                    <div className="min-w-0">
+                      <p className="font-medium text-[var(--charcoal)]">
+                        {entry.clientName}
+                      </p>
+                      <p className="mt-0.5 text-xs text-[var(--muted)]">
+                        {formatDate(entry.date)}
+                        {entry.source === "invoice" ? " · Recorded invoice" : " · Estimated"}
+                      </p>
+                      {entry.issue && (
+                        <p className="mt-1 text-xs text-amber-800">
+                          {entry.issue}
+                        </p>
+                      )}
+                    </div>
+                    <p className="shrink-0 font-semibold tabular-nums text-[var(--charcoal)]">
+                      {entry.net === null ? "Needs review" : formatCurrency(entry.net)}
+                    </p>
+                  </div>
+                ))}
+              </div>
+              <div className="mt-3 flex flex-wrap gap-x-5 gap-y-2 border-t border-[var(--border-soft)] pt-3 text-xs text-[var(--muted)]">
+                <span>Work value: {formatCurrency(workedReport.totalGross)}</span>
+                <span>Helper costs: {formatCurrency(workedReport.totalHelperCost)}</span>
+              </div>
+            </details>
+          )}
+        </div>
       </section>
 
       {/* Essential numbers, without competing duplicate income totals. */}
