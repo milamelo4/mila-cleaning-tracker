@@ -160,6 +160,106 @@ describe("finance paid versus worked reconciliation", () => {
     expect(report.notPaidWorkByClient).toEqual([]);
   });
 
+  it("fully reconciles October mixed invoices without inventing extra income", () => {
+    const oct = (day: number) =>
+      "2026-10-" + String(day).padStart(2, "0");
+    const clients = [
+      { firestoreId: "mary", pricePerCleaning: 125 },
+      { firestoreId: "h", pricePerCleaning: 155 },
+    ];
+    const octoberCleanings = [
+      ...[1, 6, 8, 13, 15, 20, 22, 27, 29].map(
+        (day) => cleaning("m" + day, "mary", oct(day)),
+      ),
+      ...[2, 9, 16, 23, 30].map(
+        (day) => cleaning("h" + day, "h", oct(day)),
+      ),
+      ...[3, 17, 31].map(
+        (day) => cleaning("z" + day, "z", oct(day)),
+      ),
+      cleaning("a21", "a", oct(21)),
+      cleaning("y7", "y", oct(7)),
+    ];
+    const sepCleanings = [
+      ...[8, 10, 15, 17, 22, 24, 29].map(
+        (day) => cleaning("sep-m" + day, "mary", "2026-09-" + day),
+      ),
+      cleaning("sep-h25", "h", "2026-09-25"),
+    ];
+    const payments = [
+      invoice("mary", 500, 500, ["sep-m8", "sep-m10", "sep-m15", "sep-m17"], oct(2)),
+      invoice("mary", 500, 500, ["sep-m22", "sep-m24", "sep-m29", "m1"], oct(14)),
+      invoice("mary", 500, 500, ["m6", "m8", "m13", "m15"], oct(26)),
+      invoice("mary", 500, 500, ["m20", "m22", "m27", "m29"], "", false),
+      invoice("h", 310, 310, ["sep-h25", "h2"], oct(4)),
+      invoice("h", 310, 310, ["h9", "h16"], oct(20)),
+      invoice("h", 310, 310, ["h23", "h30"], "", false),
+      invoice("z", 140, 140, ["z3"], oct(20)),
+      invoice("z", 140, 140, ["z17"], oct(20)),
+      invoice("z", 140, 140, ["z31"], "", false),
+      invoice("a", 200, 100, ["a21"], oct(21)),
+      invoice("y", 150, 75, ["y7"], oct(7)),
+    ];
+    const rates: Record<string, number> = {
+      mary: 125, h: 155, z: 140, a: 100, y: 75,
+    };
+    const workedEntries: WorkedEarning[] = octoberCleanings.map(
+      (work) => ({
+        id: work.firestoreId!,
+        date: work.date,
+        clientName: work.clientId,
+        gross: rates[work.clientId],
+        helperCost: 0,
+        net: rates[work.clientId],
+        source: "configured",
+      }),
+    );
+
+    const report = reconcilePaidWork({
+      ...args(payments, [...sepCleanings, ...octoberCleanings], workedEntries),
+      today: new Date(2026, 10, 1),
+      clients,
+    });
+
+    expect(report.workEarnings).toBe(2495);
+    expect(report.paidIncome).toBe(2575);
+    expect(report.difference).toBe(80);
+    expect(report.earlierPaid).toBe(1030);
+    expect(report.notPaidWork).toBe(950);
+    expect(report.remaining).toBe(0);
+    expect(report.mixedPaid).toBe(0);
+    expect(report.earlierPaidByClient).toEqual([
+      { clientId: "mary", clientName: "mary", amount: 875 },
+      { clientId: "h", clientName: "h", amount: 155 },
+    ]);
+    expect(report.rows.find((row) => row.clientName === "mary" &&
+      row.paidDate === oct(14))?.mixedAllocation).toEqual({
+        earlier: 375, current: 125, later: 0,
+      });
+    expect(report.rows.find((row) => row.clientName === "h" &&
+      row.paidDate === oct(4))?.mixedAllocation).toEqual({
+        earlier: 155, current: 155, later: 0,
+      });
+  });
+
+  it("does not split mixed-month invoices when reference rates do not match", () => {
+    const payment = invoice("mary", 500, 500, ["sep", "oct"], date(9));
+    const report = reconcilePaidWork({
+      ...args(
+        [payment],
+        [
+          cleaning("sep", "mary", "2026-10-30"),
+          cleaning("oct", "mary", date(3)),
+        ],
+        [],
+      ),
+      clients: [{ firestoreId: "mary", pricePerCleaning: 125 }],
+    });
+    expect(report.mixedPaid).toBe(500);
+    expect(report.earlierPaid).toBe(0);
+    expect(report.rows[0].mixedAllocation).toBeUndefined();
+  });
+
   it("does not claim October when an invoice period crosses months without linked cleanings", () => {
     const payment = invoice("h", 310, 310, [], date(1));
     payment.periodStart = "2026-10-19";

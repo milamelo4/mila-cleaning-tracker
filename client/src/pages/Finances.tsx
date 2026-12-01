@@ -274,6 +274,7 @@ function Finances() {
   const reconciliation = reconcilePaidWork({
     payments,
     cleanings,
+    clients,
     workedEntries: workedReport.entries,
     period,
     today: now,
@@ -696,6 +697,16 @@ function Finances() {
                               " – " + formatDate(row.periodEnd)
                             : "No verified cleaning dates"}
                       </p>
+                      {row.mixedAllocation && (
+                        <p className="mt-1 text-xs text-[var(--muted)]">
+                          Allocated by cleaning rate: {formatCurrency(row.mixedAllocation.earlier)}
+                          {" earlier + "}{formatCurrency(row.mixedAllocation.current)}
+                          {" in period"}
+                          {row.mixedAllocation.later > 0 &&
+                            ` + ${formatCurrency(row.mixedAllocation.later)} later`}
+                          {". Estimates based on configured reference prices."}
+                        </p>
+                      )}
                       {row.source === "billing-period" && (
                         <p className="mt-1 text-xs text-amber-800">
                           Based on invoice period only; cleaning dates not linked
