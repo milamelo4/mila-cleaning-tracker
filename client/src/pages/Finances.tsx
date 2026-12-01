@@ -22,6 +22,7 @@ import {
 } from "../utils/paymentCalculations";
 import { calculateFinanceProjection } from "../utils/financeProjections";
 import { calculateWorkedEarnings } from "../utils/workedEarnings";
+import { reconcilePaidWork } from "../utils/paidWorkReconciliation";
 import {
   matchesFinancePeriod,
   type FinancePeriod,
@@ -268,6 +269,17 @@ function Finances() {
     matchesPeriod,
     matchesClient,
     today,
+  });
+
+  const reconciliation = reconcilePaidWork({
+    payments,
+    cleanings,
+    workedEntries: workedReport.entries,
+    period,
+    today: now,
+    selectedYear,
+    selectedMonth,
+    matchesClient,
   });
 
   const {
@@ -518,6 +530,11 @@ function Finances() {
               <summary className="cursor-pointer text-sm font-semibold text-[var(--blue-dark)]">
                 View cleanings and amounts
               </summary>
+              <p className="mt-3 text-xs leading-relaxed text-[var(--muted)]">
+                Estimated = calculated using the configured cleaning price and
+                helper rates. Recorded invoice = calculated using an existing
+                invoice, whether paid or unpaid.
+              </p>
               <div className="mt-3 divide-y divide-[var(--border-soft)]">
                 {workedReport.entries.map((entry) => (
                   <div key={entry.id} className="flex items-start justify-between gap-4 py-3">
@@ -547,6 +564,118 @@ function Finances() {
               </div>
             </details>
           )}
+        </div>
+      </section>
+
+      {/* Explain differences in timing without changing financial records. */}
+      <section aria-labelledby="paid-work-reconciliation-heading">
+        <div className="rounded-2xl border border-[var(--border-soft)] bg-white p-4 shadow-sm sm:p-5">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h2 id="paid-work-reconciliation-heading" className="text-lg font-bold text-[var(--charcoal)]">
+              Why Paid and Work Totals Differ
+            </h2>
+            <p className="font-bold tabular-nums text-[var(--blue-dark)]">
+              {formatCurrency(reconciliation.difference)}
+              <span className="ml-1 text-xs font-normal text-[var(--muted)]">difference</span>
+            </p>
+          </div>
+          <p className="mt-2 text-sm text-[var(--muted)]">
+            Paid Income uses payment dates. Earnings by Work Date uses cleaning dates.
+            A client can pay this month for work done in a different month.
+          </p>
+          <div className="mt-4 space-y-3 rounded-xl bg-[var(--cream)] p-4 text-sm">
+            <div className="flex items-start justify-between gap-3">
+              <span>Paid in this period for earlier work</span>
+              <span className="shrink-0 font-semibold tabular-nums">
+                +{formatCurrency(reconciliation.earlierPaid)}
+              </span>
+            </div>
+            <div className="flex items-start justify-between gap-3">
+              <span>Work in this period not paid in this period</span>
+              <span className="shrink-0 font-semibold tabular-nums">
+                -{formatCurrency(reconciliation.notPaidWork)}
+              </span>
+            </div>
+            {(reconciliation.remaining !== 0 ||
+              reconciliation.unknownPaid !== 0 ||
+              reconciliation.mixedPaid !== 0 ||
+              reconciliation.laterPaid !== 0 ||
+              reconciliation.withoutInvoiceCount > 0 ||
+              reconciliation.ambiguousWorkCount > 0) && (
+              <div className="flex items-start justify-between gap-3 border-t border-[var(--border-soft)] pt-3">
+                <span>Other differences / records needing review</span>
+                <span className="shrink-0 font-semibold tabular-nums">
+                  {formatCurrency(reconciliation.remaining)}
+                </span>
+              </div>
+            )}
+          </div>
+          <p className="mt-3 text-xs leading-relaxed text-[var(--muted)]">
+            The amounts above explain timing using linked cleaning records where possible.
+            Work values can be estimates, and changes to pricing or missing invoice
+            links can leave differences. This is not a bank reconciliation.
+          </p>
+          {(reconciliation.unknownPaid > 0 ||
+            reconciliation.mixedPaid > 0 ||
+            reconciliation.laterPaid > 0 ||
+            reconciliation.withoutInvoiceCount > 0 ||
+            reconciliation.ambiguousWorkCount > 0) && (
+            <p className="mt-2 text-sm text-amber-800" role="status">
+              Some amounts cannot be fully matched to cleaning dates.
+              Open the payment breakdown below to see which records need review.
+            </p>
+          )}
+          <details className="mt-4 border-t border-[var(--border-soft)] pt-3">
+            <summary className="cursor-pointer text-sm font-semibold text-[var(--blue-dark)]">
+              See payments and the work they cover
+            </summary>
+            {reconciliation.rows.length === 0 ? (
+              <p className="mt-3 text-sm text-[var(--muted)]">
+                No payments marked paid in this period.
+              </p>
+            ) : (
+              <div className="mt-3 divide-y divide-[var(--border-soft)]">
+                {reconciliation.rows.map((row) => (
+                  <div key={row.id} className="flex items-start justify-between gap-4 py-3">
+                    <div className="min-w-0">
+                      <p className="font-semibold text-[var(--charcoal)]">
+                        {row.clientName}
+                      </p>
+                      <p className="mt-0.5 text-xs text-[var(--muted)]">
+                        Paid {formatDate(row.paidDate)} · {
+                          row.timing === "earlier"
+                            ? "Earlier work"
+                            : row.timing === "current"
+                              ? "Work in selected period"
+                              : row.timing === "mixed"
+                                ? "Work spans periods"
+                                : row.timing === "later"
+                                  ? "Later work"
+                                  : "Work dates need review"
+                        }
+                      </p>
+                      <p className="mt-1 text-xs text-[var(--muted)]">
+                        {row.workDates.length > 0
+                          ? "Cleanings: " + row.workDates.map(formatDate).join(", ")
+                          : row.periodStart && row.periodEnd
+                            ? "Billing period: " + formatDate(row.periodStart) +
+                              " – " + formatDate(row.periodEnd)
+                            : "No verified cleaning dates"}
+                      </p>
+                      {row.source === "billing-period" && (
+                        <p className="mt-1 text-xs text-amber-800">
+                          Based on invoice period only; cleaning dates not linked
+                        </p>
+                      )}
+                    </div>
+                    <p className="shrink-0 font-semibold tabular-nums text-[var(--charcoal)]">
+                      {formatCurrency(row.net)}
+                    </p>
+                  </div>
+                ))}
+              </div>
+            )}
+          </details>
         </div>
       </section>
 
