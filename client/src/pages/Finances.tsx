@@ -21,15 +21,13 @@ import {
   calculateNetOnPaidInvoices,
 } from "../utils/paymentCalculations";
 import { calculateFinanceProjection } from "../utils/financeProjections";
+import {
+  matchesFinancePeriod,
+  type FinancePeriod,
+} from "../utils/financePeriod";
 
 import HelperPaySettings from "../components/HelperPaySettings";
 import BillingReviewAlerts from "../components/BillingReviewAlerts";
-
-type Period =
-  | "this-month"
-  | "last-month"
-  | "this-year"
-  | "last-year";
 
 type MetricCardProps = {
   label: string;
@@ -152,50 +150,43 @@ function Finances() {
   const { clients } = clientContext;
   const helpers = memberContext?.helpers ?? [];
 
-  const [period, setPeriod] = useState<Period>("this-month");
+  const [period, setPeriod] = useState<FinancePeriod>("this-month");
   const [clientFilter, setClientFilter] = useState("all");
+  const [selectedMonth, setSelectedMonth] = useState(
+    () => new Date().getMonth() + 1,
+  );
+  const [selectedYear, setSelectedYear] = useState(
+    () => new Date().getFullYear(),
+  );
 
   const now = new Date();
   const today = getLocalDateKey(now);
 
   const currentYear = now.getFullYear();
-  const currentMonth = now.getMonth() + 1;
 
-  const lastMonthDate = new Date(
-    now.getFullYear(),
-    now.getMonth() - 1,
-    1
-  );
+  // Include every year with a cleaning or payment, plus the current and
+  // previous year. This allows older months without assuming fixed dates.
+  const recordedDates = [
+    ...cleanings.map((cleaning) => cleaning.date),
+    ...payments.flatMap((payment) => [
+      payment.cleaningDate,
+      payment.paidDate,
+      payment.periodEnd ?? "",
+    ]),
+  ];
+  const availableYears = [
+    ...new Set([
+      currentYear,
+      currentYear - 1,
+      ...recordedDates
+        .filter((date) => /^\d{4}-\d{2}-\d{2}$/.test(date))
+        .map((date) => Number(date.slice(0, 4)))
+        .filter((year) => year >= 2000 && year <= currentYear + 1),
+    ]),
+  ].sort((first, second) => second - first);
 
-  const getMonthPrefix = (year: number, month: number) =>
-    `${year}-${String(month).padStart(2, "0")}`;
-
-  const matchesPeriod = (date: string) => {
-    if (!date) {
-      return false;
-    }
-
-    if (period === "this-month") {
-      return date.startsWith(
-        getMonthPrefix(currentYear, currentMonth)
-      );
-    }
-
-    if (period === "last-month") {
-      return date.startsWith(
-        getMonthPrefix(
-          lastMonthDate.getFullYear(),
-          lastMonthDate.getMonth() + 1
-        )
-      );
-    }
-
-    if (period === "this-year") {
-      return date.startsWith(String(currentYear));
-    }
-
-    return date.startsWith(String(currentYear - 1));
-  };
+  const matchesPeriod = (date: string) =>
+    matchesFinancePeriod(date, period, now, selectedYear, selectedMonth);
 
   const matchesClient = (clientId: string) =>
     clientFilter === "all" || clientId === clientFilter;
@@ -370,7 +361,9 @@ function Finances() {
             <select
               id="finance-period"
               value={period}
-              onChange={(event) => setPeriod(event.target.value as Period)}
+              onChange={(event) =>
+                setPeriod(event.target.value as FinancePeriod)
+              }
               className="w-full rounded-xl border border-[var(--border-soft)] bg-white px-4 py-3 text-[var(--charcoal)]"
             >
               <option value="this-month">This Month</option>
@@ -380,7 +373,52 @@ function Finances() {
               <option value="this-year">This Year</option>
 
               <option value="last-year">Last Year</option>
+              <option value="custom-month">Choose Month & Year</option>
             </select>
+
+            {period === "custom-month" && (
+              <div className="mt-3 grid grid-cols-2 gap-3">
+                <div>
+                  <label
+                    htmlFor="finance-month"
+                    className="mb-1 block text-sm font-medium text-[var(--charcoal)]"
+                  >
+                    Month
+                  </label>
+                  <select
+                    id="finance-month"
+                    value={selectedMonth}
+                    onChange={(event) => setSelectedMonth(Number(event.target.value))}
+                    className="w-full rounded-xl border border-[var(--border-soft)] bg-white px-3 py-3 text-[var(--charcoal)]"
+                  >
+                    {Array.from({ length: 12 }, (_, index) => (
+                      <option key={index + 1} value={index + 1}>
+                        {new Intl.DateTimeFormat("en-US", { month: "long" })
+                          .format(new Date(2020, index, 1))}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label
+                    htmlFor="finance-year"
+                    className="mb-1 block text-sm font-medium text-[var(--charcoal)]"
+                  >
+                    Year
+                  </label>
+                  <select
+                    id="finance-year"
+                    value={selectedYear}
+                    onChange={(event) => setSelectedYear(Number(event.target.value))}
+                    className="w-full rounded-xl border border-[var(--border-soft)] bg-white px-3 py-3 text-[var(--charcoal)]"
+                  >
+                    {availableYears.map((year) => (
+                      <option key={year} value={year}>{year}</option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+            )}
           </div>
 
           <div>
