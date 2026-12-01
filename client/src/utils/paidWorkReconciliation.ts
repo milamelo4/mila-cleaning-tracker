@@ -1,4 +1,5 @@
 import type { Cleaning } from "../types/cleaning";
+import type { Client } from "../types/client";
 import type { Payment } from "../types/payment";
 import type { WorkedEarning } from "./workedEarnings";
 import type { FinancePeriod } from "./financePeriod";
@@ -23,11 +24,17 @@ export type PaymentReconciliationRow = {
   periodEnd?: string;
   source: Source;
   timing: Timing;
+  mixedAllocation?: {
+    earlier: number;
+    current: number;
+    later: number;
+  };
 };
 
 type ReconciliationInput = {
   payments: readonly Payment[];
   cleanings: readonly Cleaning[];
+  clients?: readonly Pick<Client, "firestoreId" | "pricePerCleaning">[];
   workedEntries: readonly WorkedEarning[];
   period: FinancePeriod;
   today: Date;
@@ -145,6 +152,7 @@ export function getReportBounds(
 export function reconcilePaidWork({
   payments,
   cleanings,
+  clients = [],
   workedEntries,
   period,
   today,
@@ -158,6 +166,12 @@ export function reconcilePaidWork({
 
   const inRange = (date: string) =>
     isDate(date) && date >= start && date < endExclusive;
+
+  const ratesByClient = new Map(
+    clients
+      .filter((client) => client.firestoreId)
+      .map((client) => [client.firestoreId as string, client.pricePerCleaning]),
+  );
 
   const cleaningsById = new Map(
     cleanings
@@ -198,6 +212,7 @@ export function reconcilePaidWork({
 
     let workDates: string[] = [];
     let source: Source = "unknown";
+    let linkedCleanings: Cleaning[] = [];
 
     const referencedIds = getReferencedCleaningIds(payment);
 
@@ -212,7 +227,8 @@ export function reconcilePaidWork({
             cleaning.status === "Completed" && isDate(cleaning.date) &&
             (!payment.periodStart || cleaning.date >= payment.periodStart) &&
             (!payment.periodEnd || cleaning.date <= payment.periodEnd))) {
-        workDates = [...new Set(resolved.map((cleaning) => cleaning!.date))].sort();
+        linkedCleanings = resolved as Cleaning[];
+        workDates = [...new Set(linkedCleanings.map((cleaning) => cleaning.date))].sort();
         source = "linked-cleanings";
       }
     } else if (payment.billingType !== "Biweekly" &&
@@ -245,6 +261,50 @@ export function reconcilePaidWork({
       if (timing !== "unknown") source = "billing-period";
     }
 
+    // A biweekly invoice can cover both the previous month and this one.
+    // Split it ONLY when every linked visit is verified, no helper costs
+    // need allocation, and the recorded invoice amount agrees exactly with
+    // the configured per-cleaning price. Otherwise leave the split unknown.
+    let mixedAllocation: PaymentReconciliationRow["mixedAllocation"];
+    if (timing === "mixed" &&
+        source === "linked-cleanings" &&
+        payment.billingType === "Biweekly" &&
+        payment.helperPayout === 0 &&
+        linkedCleanings.length > 1 &&
+        linkedCleanings.every((cleaning) => cleaning.assignedHelpers.length === 0)) {
+      const referencePrice = ratesByClient.get(payment.clientId);
+      const referenceCents = referencePrice === undefined
+        ? 0 : toCents(referencePrice);
+      if (referenceCents > 0 &&
+          Number.isFinite(referenceCents) &&
+          referenceCents * linkedCleanings.length === toCents(payment.amountCharged)) {
+        const earlierCents = linkedCleanings.filter(
+          (cleaning) => cleaning.date < start,
+        ).length * referenceCents;
+        const currentCents = linkedCleanings.filter(
+          (cleaning) => inRange(cleaning.date),
+        ).length * referenceCents;
+        const laterCents = linkedCleanings.filter(
+          (cleaning) => cleaning.date >= endExclusive,
+        ).length * referenceCents;
+
+        if (earlierCents + currentCents + laterCents === netCents) {
+          mixedAllocation = {
+            earlier: toMoney(earlierCents),
+            current: toMoney(currentCents),
+            later: toMoney(laterCents),
+          };
+          earlierPaidCents += earlierCents;
+          addClientAmount(
+            earlierPaidByClientCents,
+            payment.clientId,
+            payment.clientName,
+            earlierCents,
+          );
+        }
+      }
+    }
+
     if (timing === "earlier") {
       earlierPaidCents += netCents;
       addClientAmount(
@@ -255,7 +315,7 @@ export function reconcilePaidWork({
       );
     }
     if (timing === "unknown") unknownPaidCents += netCents;
-    if (timing === "mixed") mixedPaidCents += netCents;
+    if (timing === "mixed" && !mixedAllocation) mixedPaidCents += netCents;
     if (timing === "later") laterPaidCents += netCents;
 
     rows.push({
@@ -268,6 +328,7 @@ export function reconcilePaidWork({
       periodEnd: payment.periodEnd,
       source,
       timing,
+      mixedAllocation,
     });
   }
 
