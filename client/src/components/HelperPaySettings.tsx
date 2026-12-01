@@ -93,16 +93,25 @@ export default function HelperPaySettings() {
   }
 
   return (
-    <section className="space-y-4">
-      <h2 className="text-xl font-bold">Helper Pay Settings</h2>
+    <section aria-label="Helper Pay Settings">
+      <details className="rounded-2xl border border-[var(--border-soft)] bg-white p-4 shadow-sm">
+        <summary className="cursor-pointer text-xl font-bold text-[var(--charcoal)]">
+          Helper Pay Settings
+        </summary>
 
-      {memberContext.helpers.length === 0 ? (
-        <p>No helpers found.</p>
-      ) : (
-        memberContext.helpers.map((helper) => (
-          <HelperPayRow key={`${helper.uid}:${helper.payoutPercentage ?? 50}`} helper={helper} />
-        ))
-      )}
+        <div className="mt-4 space-y-4">
+          {memberContext.helpers.length === 0 ? (
+            <p>No helpers found.</p>
+          ) : (
+            memberContext.helpers.map((helper) => (
+              <HelperPayRow
+                key={`${helper.uid}:${helper.payoutPercentage ?? 50}`}
+                helper={helper}
+              />
+            ))
+          )}
+        </div>
+      </details>
     </section>
   );
 }
