@@ -22,6 +22,7 @@ type WorkedEarningsInput = {
   helpers: readonly Member[];
   matchesPeriod: (date: string) => boolean;
   matchesClient: (clientId: string) => boolean;
+  today?: string;
 };
 
 const cents = (amount: number) => Math.round(amount * 100);
@@ -55,6 +56,7 @@ export function calculateWorkedEarnings({
   helpers,
   matchesPeriod,
   matchesClient,
+  today,
 }: WorkedEarningsInput) {
   const clientsById = new Map(
     clients.filter((client) => client.firestoreId)
@@ -91,6 +93,15 @@ export function calculateWorkedEarnings({
     existing.push(payment);
     perCleaningPayments.set(key, existing);
   }
+
+  const unconfirmedCount = today
+    ? cleanings.filter((cleaning) =>
+        cleaning.status === "Scheduled" &&
+        cleaning.date < today &&
+        matchesPeriod(cleaning.date) &&
+        matchesClient(cleaning.clientId),
+      ).length
+    : 0;
 
   const entries: WorkedEarning[] = [];
   let grossCents = 0;
@@ -231,5 +242,6 @@ export function calculateWorkedEarnings({
     totalNet: asMoney(grossCents - helperCents),
     incompleteCount,
     estimatedCount,
+    unconfirmedCount,
   };
 }
