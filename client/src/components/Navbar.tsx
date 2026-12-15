@@ -14,7 +14,7 @@ function Navbar() {
   const { role, loadingRole } = memberContext;
 
   const baseClass =
-    "rounded-md px-2 py-2 text-sm font-medium transition-colors";
+    "shrink-0 whitespace-nowrap rounded-md px-2 py-2 text-sm font-medium transition-colors";
 
   const getLinkClass = ({ isActive }: { isActive: boolean }) =>
     `${baseClass} ${
@@ -28,7 +28,7 @@ function Navbar() {
   }
 
   return (
-    <nav className="flex items-center px-2 py-3">
+    <nav className="flex max-w-full items-center gap-1 overflow-x-auto px-2 py-3" aria-label="Main navigation">
       {role === "admin" ? (
         <>
           <NavLink
