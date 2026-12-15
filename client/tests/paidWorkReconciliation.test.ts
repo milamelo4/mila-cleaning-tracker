@@ -182,7 +182,7 @@ describe("finance paid versus worked reconciliation", () => {
     ];
     const sepCleanings = [
       ...[8, 10, 15, 17, 22, 24, 29].map(
-        (day) => cleaning("sep-m" + day, "mary", "2026-09-" + day),
+        (day) => cleaning("sep-m" + day, "mary", "2026-09-" + String(day).padStart(2, "0")),
       ),
       cleaning("sep-h25", "h", "2026-09-25"),
     ];
