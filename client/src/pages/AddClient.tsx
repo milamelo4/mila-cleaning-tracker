@@ -3,7 +3,7 @@ import { useNavigate } from "react-router-dom";
 
 import { ClientContext } from "../context/ClientContext";
 import type { ClientFormState } from "../types/clientForm";
-import AddClientFields from "../components/clients/AddClientFields";
+import ClientFields from "../components/clients/ClientFields";
 
 const emptyClient: ClientFormState = {
   name: "",
@@ -290,7 +290,7 @@ function AddClient() {
         onSubmit={handleSubmit}
         className="max-w-2xl rounded-lg border border-[var(--border-soft)] bg-[var(--card)] p-6 shadow"
       >
-        <AddClientFields client={client} onChange={handleChange} />
+        <ClientFields client={client} onChange={handleChange} />
 
         <button
           type="submit"
