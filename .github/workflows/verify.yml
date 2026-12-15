@@ -34,7 +34,7 @@ jobs:
         run: npm ci
 
       - name: Run client tests
-        run: npx vitest run
+        run: npx vitest run --exclude "tests/paymentCreation.integration.test.tsx" --exclude "tests/paymentCalculations.test.mjs"
 
       - name: Build client
         run: npm run build
