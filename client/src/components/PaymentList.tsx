@@ -10,6 +10,8 @@ import {
   getPaymentReferenceDate,
 } from "../utils/paymentDisplay";
 import PaymentCard from "./PaymentCard";
+import PaymentFilters from "./payments/PaymentFilters";
+import PaymentMonthSummary from "./payments/PaymentMonthSummary";
 
 function PaymentList() {
   const paymentContext = useContext(PaymentContext);
@@ -45,57 +47,6 @@ function PaymentList() {
         .filter((year) => /^\d{4}$/.test(year)),
     ]),
   ).sort((a, b) => Number(b) - Number(a));
-
-  const months = [
-    {
-      value: "01",
-      label: "January",
-    },
-    {
-      value: "02",
-      label: "February",
-    },
-    {
-      value: "03",
-      label: "March",
-    },
-    {
-      value: "04",
-      label: "April",
-    },
-    {
-      value: "05",
-      label: "May",
-    },
-    {
-      value: "06",
-      label: "June",
-    },
-    {
-      value: "07",
-      label: "July",
-    },
-    {
-      value: "08",
-      label: "August",
-    },
-    {
-      value: "09",
-      label: "September",
-    },
-    {
-      value: "10",
-      label: "October",
-    },
-    {
-      value: "11",
-      label: "November",
-    },
-    {
-      value: "12",
-      label: "December",
-    },
-  ];
 
   const handleStartEditing = (payment: Payment) => {
     setEditingPaymentId(payment.firestoreId ?? null);
@@ -211,140 +162,22 @@ function PaymentList() {
 
   return (
     <div className="mt-6 space-y-8">
-      <section>
-        <div className="mb-4">
-          <h2 className="text-xl font-bold text-[var(--charcoal)]">
-            Payment History
-          </h2>
+      <PaymentFilters
+        selectedYear={selectedYear}
+        selectedMonth={selectedMonth}
+        clientSearch={clientSearch}
+        availableYears={availableYears}
+        onYearChange={setSelectedYear}
+        onMonthChange={setSelectedMonth}
+        onClientSearchChange={setClientSearch}
+      />
 
-          <p className="mt-1 text-sm text-[var(--muted)]">
-            Choose a month to review its payments and summary.
-          </p>
-        </div>
-
-        <div className="rounded-2xl border border-[var(--border-soft)] bg-white p-4">
-          <div className="grid gap-4 sm:grid-cols-3">
-            <div>
-              <label
-                htmlFor="paymentYear"
-                className="mb-2 block text-sm font-medium text-[var(--charcoal)]"
-              >
-                Year
-              </label>
-
-              <select
-                id="paymentYear"
-                value={selectedYear}
-                onChange={(event) => setSelectedYear(event.target.value)}
-                className="w-full rounded-xl border border-[var(--border-soft)] bg-white px-4 py-3"
-              >
-                {availableYears.map((year) => (
-                  <option key={year} value={year}>
-                    {year}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div>
-              <label
-                htmlFor="paymentMonth"
-                className="mb-2 block text-sm font-medium text-[var(--charcoal)]"
-              >
-                Month
-              </label>
-
-              <select
-                id="paymentMonth"
-                value={selectedMonth}
-                onChange={(event) => setSelectedMonth(event.target.value)}
-                className="w-full rounded-xl border border-[var(--border-soft)] bg-white px-4 py-3"
-              >
-                {months.map((month) => (
-                  <option key={month.value} value={month.value}>
-                    {month.label}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div>
-              <label
-                htmlFor="paymentClientSearch"
-                className="mb-2 block text-sm font-medium text-[var(--charcoal)]"
-              >
-                Search client
-              </label>
-
-              <input
-                id="paymentClientSearch"
-                type="search"
-                value={clientSearch}
-                placeholder="Enter client name"
-                onChange={(event) => setClientSearch(event.target.value)}
-                className="w-full rounded-xl border border-[var(--border-soft)] bg-white px-4 py-3"
-              />
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <section>
-        <div className="rounded-2xl border border-[var(--border-soft)] bg-[var(--cream)] p-5">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="text-xl font-bold text-[var(--charcoal)]">
-              {formatMonthHeading(selectedYear, selectedMonth)}
-            </h3>
-
-            <p className="text-sm text-[var(--muted)]">
-              {selectedMonthPayments.length}{" "}
-              {selectedMonthPayments.length === 1 ? "payment" : "payments"}
-            </p>
-          </div>
-
-          <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
-            <div className="rounded-xl bg-white p-3">
-              <p className="text-xs text-[var(--muted)]">Total charged</p>
-
-              <p className="mt-1 font-bold text-[var(--charcoal)]">
-                {formatCurrency(monthTotals.charged)}
-              </p>
-            </div>
-
-            <div className="rounded-xl bg-white p-3">
-              <p className="text-xs text-[var(--muted)]">Helper payouts</p>
-
-              <p className="mt-1 font-bold text-[var(--charcoal)]">
-                {formatCurrency(monthTotals.helper)}
-              </p>
-            </div>
-
-            <div className="rounded-xl bg-white p-3">
-              <p className="text-xs text-[var(--muted)]">Net earnings</p>
-
-              <p className="mt-1 font-bold text-[var(--charcoal)]">
-                {formatCurrency(monthTotals.net)}
-              </p>
-            </div>
-
-            <div className="rounded-xl bg-white p-3">
-              <p className="text-xs text-[var(--muted)]">Paid</p>
-
-              <p className="mt-1 font-bold text-green-700">
-                {formatCurrency(monthTotals.paid)}
-              </p>
-            </div>
-
-            <div className="rounded-xl bg-white p-3">
-              <p className="text-xs text-[var(--muted)]">Unpaid</p>
-
-              <p className="mt-1 font-bold text-amber-700">
-                {formatCurrency(monthTotals.unpaid)}
-              </p>
-            </div>
-          </div>
-        </div>
-      </section>
+      <PaymentMonthSummary
+        selectedYear={selectedYear}
+        selectedMonth={selectedMonth}
+        paymentCount={selectedMonthPayments.length}
+        totals={monthTotals}
+      />
 
       <section>
         <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
