@@ -70,7 +70,7 @@ function Clients() {
           </button>
         </div>
 
-        <div className="mt-6 grid grid-cols-3 gap-3">
+        <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-3">
           <div className="rounded-2xl bg-[var(--cream)] p-4">
             <p className="text-xs font-medium uppercase tracking-wide text-[var(--blue-dark)]">
               Total
@@ -89,11 +89,11 @@ function Clients() {
             </p>
           </div>
 
-          <div className="rounded-2xl bg-[var(--cream)] p-4">
+          <div className="col-span-2 min-w-0 rounded-2xl bg-[var(--cream)] p-4 sm:col-span-1">
             <p className="text-xs font-medium uppercase tracking-wide text-[var(--blue-dark)]">
               Avg. Monthly Gross
             </p>
-            <p className="mt-1 text-2xl font-bold text-[var(--charcoal)]">
+            <p className="mt-1 break-words text-xl font-bold text-[var(--charcoal)] sm:text-2xl">
               {formattedMonthlyEstimate}
             </p>
           </div>
