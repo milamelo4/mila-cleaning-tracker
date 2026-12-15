@@ -17,6 +17,42 @@ type MetricCardProps = {
   className?: string;
 };
 
+function MetricCard({
+  label,
+  value,
+  note,
+  icon: Icon,
+  className = "",
+}: MetricCardProps) {
+  return (
+    <div
+      className={`rounded-2xl border border-[var(--border-soft)] bg-white p-4 shadow-sm ${className}`}
+    >
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <p className="text-xs font-semibold uppercase tracking-wide text-[var(--blue-dark)]">
+            {label}
+          </p>
+
+          <p className="mt-2 text-xl font-bold text-[var(--charcoal)]">
+            {value}
+          </p>
+
+          {note && (
+            <p className="mt-1 text-xs text-[var(--muted)]">
+              {note}
+            </p>
+          )}
+        </div>
+
+        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--cream)] text-[var(--blue-dark)]">
+          <Icon size={16} />
+        </div>
+      </div>
+    </div>
+  );
+}
+
 type FinanceAtGlanceProps = {
   grossRevenue: number;
   helperPayouts: number;
