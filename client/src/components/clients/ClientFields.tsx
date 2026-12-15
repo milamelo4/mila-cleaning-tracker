@@ -1,18 +1,20 @@
 import type { ChangeEventHandler } from "react";
 import type { ClientFormState } from "../../types/clientForm";
 
-type AddClientFieldsProps = {
+type ClientFieldsProps = {
   client: ClientFormState;
+  mode?: "create" | "edit";
   onChange: ChangeEventHandler<
     HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement
   >;
 };
 
-/** Pure form fields. Validation and Firestore saving stay in AddClient. */
-export default function AddClientFields({
+/** Shared client fields. Validation and saving stay in each parent form. */
+export default function ClientFields({
   client,
   onChange: handleChange,
-}: AddClientFieldsProps) {
+  mode = "create",
+}: ClientFieldsProps) {
   return (
     <>
         <div className="mb-4">
@@ -196,8 +198,9 @@ export default function AddClientFields({
               />
 
               <p className="mt-2 text-sm text-[var(--muted)]">
-                Enter one known invoice or pay-cycle date. The app will use it
-                to calculate the repeating 14-day cycle.
+                {mode === "edit"
+                  ? "Enter one known invoice/pay-cycle date. The app will repeat the cycle every 14 days."
+                  : "Enter one known invoice or pay-cycle date. The app will use it to calculate the repeating 14-day cycle."}
               </p>
             </div>
           </>
