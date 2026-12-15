@@ -1,13 +1,4 @@
 ﻿import { useContext, useState } from "react";
-import {
-  AlertCircle,
-  Banknote,
-  Clock,
-  DollarSign,
-  ReceiptText,
-  TrendingUp,
-  type LucideIcon,
-} from "lucide-react";
 
 import { CleaningContext } from "../context/CleaningContext";
 import { ClientContext } from "../context/ClientContext";
@@ -31,22 +22,14 @@ import HelperPaySettings from "../components/HelperPaySettings";
 import BillingReviewAlerts from "../components/BillingReviewAlerts";
 import WorkedValueSection from "../components/finances/WorkedValueSection";
 import PaidWorkReconciliationSection from "../components/finances/PaidWorkReconciliationSection";
-import {
-  formatCurrency,
-  formatHours,
-  getPaymentReferenceDate,
-} from "../utils/financeDisplay";
+import { getPaymentReferenceDate } from "../utils/financeDisplay";
 import AnnualRevenueEstimateSection from "../components/finances/AnnualRevenueEstimateSection";
 import ClientFinanceSummarySection from "../components/finances/ClientFinanceSummarySection";
 import OutstandingPaymentsSection from "../components/finances/OutstandingPaymentsSection";
-
-type MetricCardProps = {
-  label: string;
-  value: string;
-  note?: string;
-  icon: LucideIcon;
-  className?: string;
-};
+import FinanceFilters from "../components/finances/FinanceFilters";
+import MoneyReceivedSection from "../components/finances/MoneyReceivedSection";
+import FinanceAtGlanceSection from "../components/finances/FinanceAtGlanceSection";
+import FinanceOutlookSection from "../components/finances/FinanceOutlookSection";
 
 const getLocalDateKey = (date: Date) =>
   [
@@ -355,127 +338,20 @@ function Finances() {
         </p>
       </div>
       <BillingReviewAlerts />
-      {/* Filters */}
-      <section className="rounded-2xl border border-[var(--border-soft)] bg-white p-4 shadow-sm">
-        <div className="grid gap-4 sm:grid-cols-2">
-          <div>
-            <label
-              htmlFor="finance-period"
-              className="mb-2 block text-sm font-semibold text-[var(--charcoal)]"
-            >
-              Period
-            </label>
+      <FinanceFilters
+        period={period}
+        selectedMonth={selectedMonth}
+        selectedYear={selectedYear}
+        clientFilter={clientFilter}
+        availableYears={availableYears}
+        sortedClients={sortedClients}
+        onPeriodChange={setPeriod}
+        onMonthChange={setSelectedMonth}
+        onYearChange={setSelectedYear}
+        onClientChange={setClientFilter}
+      />
 
-            <select
-              id="finance-period"
-              value={period}
-              onChange={(event) =>
-                setPeriod(event.target.value as FinancePeriod)
-              }
-              className="w-full rounded-xl border border-[var(--border-soft)] bg-white px-4 py-3 text-[var(--charcoal)]"
-            >
-              <option value="this-month">This Month</option>
-
-              <option value="last-month">Last Month</option>
-
-              <option value="this-year">This Year</option>
-
-              <option value="last-year">Last Year</option>
-              <option value="custom-month">Choose Month & Year</option>
-            </select>
-
-            {period === "custom-month" && (
-              <div className="mt-3 grid grid-cols-2 gap-3">
-                <div>
-                  <label
-                    htmlFor="finance-month"
-                    className="mb-1 block text-sm font-medium text-[var(--charcoal)]"
-                  >
-                    Month
-                  </label>
-                  <select
-                    id="finance-month"
-                    value={selectedMonth}
-                    onChange={(event) => setSelectedMonth(Number(event.target.value))}
-                    className="w-full rounded-xl border border-[var(--border-soft)] bg-white px-3 py-3 text-[var(--charcoal)]"
-                  >
-                    {Array.from({ length: 12 }, (_, index) => (
-                      <option key={index + 1} value={index + 1}>
-                        {new Intl.DateTimeFormat("en-US", { month: "long" })
-                          .format(new Date(2020, index, 1))}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div>
-                  <label
-                    htmlFor="finance-year"
-                    className="mb-1 block text-sm font-medium text-[var(--charcoal)]"
-                  >
-                    Year
-                  </label>
-                  <select
-                    id="finance-year"
-                    value={selectedYear}
-                    onChange={(event) => setSelectedYear(Number(event.target.value))}
-                    className="w-full rounded-xl border border-[var(--border-soft)] bg-white px-3 py-3 text-[var(--charcoal)]"
-                  >
-                    {availableYears.map((year) => (
-                      <option key={year} value={year}>{year}</option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-            )}
-          </div>
-
-          <div>
-            <label
-              htmlFor="finance-client"
-              className="mb-2 block text-sm font-semibold text-[var(--charcoal)]"
-            >
-              Client
-            </label>
-
-            <select
-              id="finance-client"
-              value={clientFilter}
-              onChange={(event) => setClientFilter(event.target.value)}
-              className="w-full rounded-xl border border-[var(--border-soft)] bg-white px-4 py-3 text-[var(--charcoal)]"
-            >
-              <option value="all">All Clients</option>
-
-              {sortedClients.map((client) => (
-                <option key={client.firestoreId} value={client.firestoreId}>
-                  {client.name}
-                </option>
-              ))}
-            </select>
-          </div>
-        </div>
-      </section>
-
-      {/* Primary metric: recorded payments received in the selected month. */}
-      <section aria-labelledby="net-earned-heading" className="space-y-2">
-        <div className="rounded-2xl bg-[var(--blue-dark)] px-5 py-4 text-white shadow-sm sm:px-6 sm:py-5">
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <div>
-              <h2 id="net-earned-heading" className="text-base font-semibold">
-                Money Received (Recorded)
-              </h2>
-              <p className="mt-1 text-xs text-white/80">
-                Payments you marked paid, minus helper costs
-              </p>
-            </div>
-            <p className="text-3xl font-extrabold tracking-tight tabular-nums sm:text-4xl">
-              {formatCurrency(netPaidIncome)}
-            </p>
-          </div>
-        </div>
-        <p className="px-1 text-xs text-[var(--muted)]">
-          Uses the dates you saved as paid. Not checked against your bank deposits.
-        </p>
-      </section>
+      <MoneyReceivedSection netPaidIncome={netPaidIncome} />
 
       {/* Estimated work value, by cleaning date. */}
       <WorkedValueSection workedReport={workedReport} />
@@ -483,65 +359,15 @@ function Finances() {
       {/* Reconciliation details are optional and collapsed by default. */}
       <PaidWorkReconciliationSection reconciliation={reconciliation} />
 
-      {/* Essential numbers, without competing duplicate income totals. */}
-      <section aria-labelledby="finance-glance-heading">
-        <h2 id="finance-glance-heading" className="mb-4 text-xl font-bold text-[var(--charcoal)]">
-          At a Glance
-        </h2>
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          <MetricCard
-            label="Gross Billed"
-            value={formatCurrency(grossRevenue)}
-            note="Before helper costs"
-            icon={DollarSign}
-          />
-          <MetricCard
-            label="Helper Costs"
-            value={formatCurrency(helperPayouts)}
-            note="Recorded payouts"
-            icon={Banknote}
-          />
-          <MetricCard
-            label="Still Unpaid"
-            value={formatCurrency(unpaidBalance)}
-            note="Invoices not marked paid"
-            icon={AlertCircle}
-          />
-          <MetricCard
-            label="Hours Worked"
-            value={formatHours(hoursWorked)}
-            note="Recorded work hours"
-            icon={Clock}
-          />
-        </div>
-      </section>
-
-      {/* Less-used performance metrics are still accessible on demand. */}
-      <details className="rounded-2xl border border-[var(--border-soft)] bg-white p-4 shadow-sm">
-        <summary className="cursor-pointer text-sm font-semibold text-[var(--blue-dark)]">
-          More financial details
-        </summary>
-        <div className="mt-4 grid gap-3 sm:grid-cols-3">
-          <MetricCard
-            label="Net Billed"
-            value={formatCurrency(netEarnings)}
-            note="Includes unpaid invoices in the billing period"
-            icon={DollarSign}
-          />
-          <MetricCard
-            label="Payments Marked Paid"
-            value={formatCurrency(cashReceived)}
-            note="By paid date; before helper costs"
-            icon={ReceiptText}
-          />
-          <MetricCard
-            label="Average Earned / Hour"
-            value={`${formatCurrency(averageHourly)}/hr`}
-            note="Net billed divided by recorded work hours"
-            icon={TrendingUp}
-          />
-        </div>
-      </details>
+      <FinanceAtGlanceSection
+        grossRevenue={grossRevenue}
+        helperPayouts={helperPayouts}
+        unpaidBalance={unpaidBalance}
+        hoursWorked={hoursWorked}
+        netEarnings={netEarnings}
+        cashReceived={cashReceived}
+        averageHourly={averageHourly}
+      />
 
       {/* Annualized income estimate. */}
       <AnnualRevenueEstimateSection
@@ -550,60 +376,12 @@ function Finances() {
         unestimatedActiveClients={unestimatedActiveClients}
       />
 
-      {/* Outlook */}
-      <section>
-        <div className="mb-4">
-          <h2 className="text-xl font-bold text-[var(--charcoal)]">
-            Selected Period Outlook
-          </h2>
-
-          <p className="mt-1 text-sm text-[var(--muted)]">
-            Net billed plus future scheduled estimates. Not money received.
-          </p>
-        </div>
-
-        <div className="rounded-2xl border border-[var(--border-soft)] bg-white p-5 shadow-sm">
-          <div className="grid gap-5 sm:grid-cols-3">
-            <div>
-              <p className="text-xs font-semibold uppercase tracking-wide text-[var(--muted)]">
-                Net Billed So Far
-              </p>
-
-              <p className="mt-2 text-2xl font-bold text-[var(--charcoal)]">
-                {formatCurrency(netEarnings)}
-              </p>
-            </div>
-
-            <div>
-              <p className="text-xs font-semibold uppercase tracking-wide text-[var(--muted)]">
-                Remaining Scheduled
-              </p>
-
-              <p className="mt-2 text-2xl font-bold text-[var(--charcoal)]">
-                {formatCurrency(remainingScheduledNet)}
-              </p>
-
-              <p className="mt-1 text-xs text-[var(--muted)]">Estimated net</p>
-            </div>
-
-            <div>
-              <p className="text-xs font-semibold uppercase tracking-wide text-[var(--blue-dark)]">
-                Expected Net Billed
-              </p>
-
-              <p className="mt-2 text-2xl font-bold text-[var(--blue-dark)]">
-                {formatCurrency(expectedNet)}
-              </p>
-            </div>
-          </div>
-
-          {remainingScheduledCleanings.length > 0 && (
-            <p className="mt-4 border-t border-[var(--border-soft)] pt-4 text-xs text-[var(--muted)]">
-              Future helper payouts use configured percentages, with 50% as the default.
-            </p>
-          )}
-        </div>
-      </section>
+      <FinanceOutlookSection
+        netEarnings={netEarnings}
+        remainingScheduledNet={remainingScheduledNet}
+        expectedNet={expectedNet}
+        hasRemainingScheduledCleanings={remainingScheduledCleanings.length > 0}
+      />
 
       <HelperPaySettings />
 
