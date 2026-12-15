@@ -92,8 +92,9 @@ describe("Dashboard presentation sections", () => {
     expect(screen.getByText("Needs Attention")).toBeTruthy();
     expect(screen.getByText("$450.00")).toBeTruthy();
     expect(screen.getByText("2 payments are still unpaid.")).toBeTruthy();
-    expect(screen.getByRole("link", { name: /Review payments/ }))
-      .toHaveAttribute("href", "/payments");
+    expect(
+      screen.getByRole("link", { name: /Review payments/ }).getAttribute("href"),
+    ).toBe("/payments");
   });
 
   it("keeps the next-cleaning calendar action unchanged", () => {
